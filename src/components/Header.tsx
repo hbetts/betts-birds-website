@@ -18,6 +18,7 @@ export function Header() {
         </Link>
         <nav className="flex items-center gap-1 text-[14px] font-medium">
           <Tab href="/" active={birds}>Birds</Tab>
+          <Tab href="/live" active={path.startsWith("/live")}>Live</Tab>
           <Tab href="/stats" active={path.startsWith("/stats")}>Stats</Tab>
         </nav>
         <button type="button" onClick={toggle} aria-label={theme === "dark" ? "Light mode" : "Dark mode"} className="btn !px-0 w-10 justify-center ml-1">

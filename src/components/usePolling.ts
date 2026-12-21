@@ -9,6 +9,7 @@ import { REFRESH_MINUTES } from "@/lib/config";
  */
 export function usePolling<T>(url: string | null, everyMs = REFRESH_MINUTES * 60_000) {
   const [data, setData] = useState<T | null>(null);
+  const [at, setAt] = useState(0); // when `data` arrived (this browser's clock)
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!!url);
   const alive = useRef(true);
@@ -23,6 +24,7 @@ export function usePolling<T>(url: string | null, everyMs = REFRESH_MINUTES * 60
       const j = (await r.json()) as T;
       if (alive.current) {
         setData(j);
+        setAt(Date.now());
         setError(null);
       }
     } catch (e) {
@@ -47,7 +49,7 @@ export function usePolling<T>(url: string | null, everyMs = REFRESH_MINUTES * 60
     };
   }, [load, everyMs]);
 
-  return { data, error, loading, reload: load };
+  return { data, at, error, loading, reload: load };
 }
 
 export function useMediaQuery(q: string): boolean {

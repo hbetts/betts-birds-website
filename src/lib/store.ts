@@ -48,9 +48,9 @@ async function put(key: string, body: string | Uint8Array, contentType: string, 
 const memo = new Map<string, { at: number; value: unknown }>();
 const MEMO_MS = SHARED_SECONDS * 1000;
 
-export async function getJSON<T>(key: string, { fresh = false } = {}): Promise<T | null> {
+export async function getJSON<T>(key: string, { fresh = false, maxAgeMs = MEMO_MS } = {}): Promise<T | null> {
   const hit = memo.get(key);
-  if (!fresh && hit && Date.now() - hit.at < MEMO_MS) return hit.value as T | null;
+  if (!fresh && hit && Date.now() - hit.at < maxAgeMs) return hit.value as T | null;
   let value: T | null = null;
   if (useR2) {
     try {
