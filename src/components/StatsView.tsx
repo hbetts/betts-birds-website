@@ -8,6 +8,7 @@ import { Bars } from "./Bars";
 import { Rhythm } from "./Rhythm";
 import { BirdArt } from "./BirdArt";
 import { usePolling } from "./usePolling";
+import { PutBack } from "./NotHeard";
 
 export function StatsView() {
   const { data, error } = usePolling<StatsResponse>("/api/stats");
@@ -117,6 +118,23 @@ export function StatsView() {
                 </ul>
               </Panel>
             </section>
+
+            {data.notHeard.length > 0 && (
+              <Panel title="Marked as not heard" hint="False matches, hidden everywhere else">
+                <ul className="divide-y hairline -mx-1">
+                  {data.notHeard.map((s) => (
+                    <li key={s.sci} className="flex items-center gap-3 px-1 py-2 min-h-11">
+                      <span className="w-9 h-9 relative shrink-0 opacity-60"><BirdArt species={s} /></span>
+                      <span className="flex-1 min-w-0 text-sm">
+                        <Link href={`/bird/${s.slug}`} className="block truncate hover:underline underline-offset-2">{s.com}</Link>
+                        <span className="block text-xs" style={{ color: "var(--ink-soft)" }}>{s.dates.length > 3 ? plural(s.dates.length, "day") : s.dates.map((d) => fmtDay(d)).join(", ")}</span>
+                      </span>
+                      <PutBack sci={s.sci} com={s.com} dates={s.dates} />
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+            )}
           </motion.div>
         )}
       </main>

@@ -60,6 +60,7 @@ more birds have been painted and cut out, then commit.
 | `GET /api/species/:slug` | Counts, first/last heard, hourly rhythm, 30-day history, uploaded clips |
 | `GET /api/species/:slug/media` | Wikipedia summary, range map, reference call, links (cached 30 days) |
 | `GET /api/stats` | Tiles and charts for the Stats page |
+| `POST /api/not-heard` | `{ sci, dates, heard }`: hide a false match on those days, or put it back (`heard: true`). No password; nothing is deleted |
 | `POST /api/ingest` | Station posts `{ days: [{date, detections}], events }` |
 | `POST /api/ingest/clip` | Station uploads a recording (multipart) |
 | `GET/POST/DELETE /api/push` | Web Push subscription management |

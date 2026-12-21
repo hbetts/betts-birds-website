@@ -11,6 +11,13 @@ export type Detection = {
 
 export type DayFile = { date: string; detections: Detection[]; updated: string };
 
+/**
+ * Birds someone marked "not heard": sci -> day -> when it was marked (ISO). Day files
+ * keep every call the station sent; these are left out whenever a day is read, so the
+ * mark survives the station re-sending the day and can be undone.
+ */
+export type NotHeardFile = Record<string, { com: string; days: Record<string, string> }>;
+
 /** first/last are "YYYY-MM-DD HH:MM:SS" station-local. */
 export type SpeciesIndex = { com: string; first: string; last: string; total: number };
 
@@ -113,6 +120,8 @@ export type StatsResponse = {
   days: DaySeries[]; // last 30 days
   topWeek: { sci: string; com: string; slug: string; n: number; art: SpeciesSummary["art"] }[];
   newThisWeek: { sci: string; com: string; slug: string; first: string; art: SpeciesSummary["art"] }[];
+  /** Birds marked as false matches, latest mark first. */
+  notHeard: { sci: string; com: string; slug: string; dates: string[]; art: SpeciesSummary["art"] }[];
   lifeList: { sci: string; com: string; slug: string; first: string; total: number; art: SpeciesSummary["art"] }[];
 };
 
@@ -133,6 +142,8 @@ export type SpeciesDetail = Traits & {
   todayClip: Clip | null; // the most confident one today (may be the same as bestClip)
   clipCount: number; // window recordings kept for this bird
   daysHeard: number;
+  heardOn: string[]; // every day it was heard, oldest first
+  notHeardOn: string[]; // days marked as a false match, oldest first
   daysTotal: number;
   rarity: "common" | "regular" | "occasional" | "rare";
   station?: { name?: string; lat?: number; lon?: number };

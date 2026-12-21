@@ -17,3 +17,5 @@ export const sharedHeaders = { "Cache-Control": "no-store", "Vercel-CDN-Cache-Co
 export const MAX_RECORDINGS_MB = 500;
 /** Same count-to-size exponent the frame uses for its collage. */
 export const COUNT_EXP = 0.4;
+/** For this long after marking a bird, that browser asks for answers newer than its change. */
+export const FRESH_MS = 3 * 60_000;

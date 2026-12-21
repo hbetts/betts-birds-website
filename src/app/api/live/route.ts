@@ -1,4 +1,6 @@
 import { getJSON } from "@/lib/store";
+import { isNotHeard, loadNotHeard } from "@/lib/detections";
+import { seeChanges } from "@/lib/fresh";
 import { describe } from "@/lib/species";
 import { LIVE_KEEP_SECONDS, LIVE_KEY, LIVE_SHARED_SECONDS, type LiveFile, type LiveResponse } from "@/lib/live";
 
@@ -10,12 +12,15 @@ export const dynamic = "force-dynamic";
  * Shared for a few seconds (server memo + Vercel's CDN), so storage reads stay
  * the same however many people watch.
  */
-export async function GET() {
+export async function GET(req: Request) {
+  seeChanges(req);
+  const notHeard = await loadNotHeard();
   const file = await getJSON<LiveFile>(LIVE_KEY, { maxAgeMs: LIVE_SHARED_SECONDS * 1000 });
   const now = new Date();
   const sent = file ? Date.parse(file.sent) : 0;
   const birds = (file?.birds ?? [])
     .filter((b) => sent - Date.parse(b.last) <= LIVE_KEEP_SECONDS * 1000)
+    .filter((b) => !isNotHeard(notHeard, b.sci, b.last.slice(0, 10))) // the station's own date
     .map((b) => {
       const d = describe(b.sci, b.com);
       return { sci: b.sci, com: d.com, slug: d.slug, art: d.art, first: b.first, last: b.last, n: b.n, clip: b.clip ?? null };

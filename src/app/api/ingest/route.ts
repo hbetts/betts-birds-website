@@ -1,5 +1,5 @@
 import { hasToken, unauthorized } from "@/lib/auth";
-import { storeDays, wipeAll } from "@/lib/detections";
+import { isNotHeard, loadNotHeard, storeDays, wipeAll } from "@/lib/detections";
 import { notifyEvents } from "@/lib/push";
 import type { IngestPayload } from "@/lib/model";
 
@@ -24,7 +24,9 @@ export async function POST(req: Request) {
   let notified = 0;
   if (payload.events?.length) {
     const origin = new URL(req.url).origin;
-    notified = await notifyEvents(payload.events.slice(0, 50), process.env.PUBLIC_ORIGIN || origin);
+    const notHeard = await loadNotHeard();
+    const events = payload.events.filter((e) => !isNotHeard(notHeard, e.sci, e.time.slice(0, 10)));
+    notified = await notifyEvents(events.slice(0, 50), process.env.PUBLIC_ORIGIN || origin);
   }
   return Response.json({
     ok: true,

@@ -5,6 +5,7 @@ import type {
   Detection,
   DetectionsResponse,
   IndexFile,
+  NotHeardFile,
   Range,
   SpeciesDetail,
   Clip,
@@ -17,6 +18,7 @@ import { describe, traitsOf } from "./species";
 import { STATION_TZ, MAX_RECORDINGS_MB } from "./config";
 
 export const INDEX_KEY = "index.json";
+export const NOT_HEARD_KEY = "not-heard.json";
 export const dayPath = (date: string) => `days/${date}.json`;
 
 const emptyIndex = (): IndexFile => ({ updated: new Date(0).toISOString(), days: {}, daily: {}, species: {} });
@@ -26,8 +28,75 @@ export async function loadIndex(fresh = false): Promise<IndexFile> {
 }
 
 export async function loadDays(dates: string[]): Promise<DayFile[]> {
-  const files = await Promise.all(dates.map((d) => getJSON<DayFile>(dayPath(d))));
-  return files.filter((f): f is DayFile => !!f);
+  const [files, notHeard] = await Promise.all([Promise.all(dates.map((d) => getJSON<DayFile>(dayPath(d)))), loadNotHeard()]);
+  return files.filter((f): f is DayFile => !!f).map((f) => ({ ...f, detections: heardIn(f, notHeard) }));
+}
+
+export async function loadNotHeard(fresh = false): Promise<NotHeardFile> {
+  return (await getJSON<NotHeardFile>(NOT_HEARD_KEY, { fresh })) ?? {};
+}
+
+export const isNotHeard = (file: NotHeardFile, sci: string, date: string) => !!file[sci]?.days[date];
+
+/** A day's calls without the birds marked "not heard" that day. */
+const heardIn = (day: { date: string; detections: Detection[] }, notHeard: NotHeardFile) =>
+  day.detections.filter((d) => !isNotHeard(notHeard, d.sci, day.date));
+
+/** Totals always derive from the per-day table so they stay consistent. */
+function sumTotals(index: IndexFile) {
+  for (const s of Object.values(index.species)) s.total = 0;
+  for (const perSpecies of Object.values(index.daily)) {
+    for (const [sci, n] of Object.entries(perSpecies)) {
+      if (index.species[sci]) index.species[sci].total += n;
+    }
+  }
+  for (const [sci, s] of Object.entries(index.species)) if (s.total === 0) delete index.species[sci];
+}
+
+/**
+ * Mark a bird as a false match on these days, or (heard = true) put it back.
+ * Days on which the station never sent the bird are ignored. Returns the days changed.
+ */
+export async function markNotHeard(sci: string, dates: string[], heard: boolean): Promise<string[]> {
+  const notHeard = structuredClone(await loadNotHeard(true));
+  const files = (await Promise.all([...new Set(dates)].map((d) => getJSON<DayFile>(dayPath(d), { fresh: true })))).filter(
+    (f): f is DayFile => !!f?.detections.some((d) => d.sci === sci) && isNotHeard(notHeard, sci, f.date) === heard,
+  );
+  if (!files.length) return [];
+  const now = new Date().toISOString();
+  const entry = (notHeard[sci] ??= { com: files[0].detections.find((d) => d.sci === sci)!.com, days: {} });
+  for (const f of files) {
+    if (heard) delete entry.days[f.date];
+    else entry.days[f.date] = now;
+  }
+  if (!Object.keys(entry.days).length) delete notHeard[sci];
+  await putJSON(NOT_HEARD_KEY, notHeard);
+
+  const index = structuredClone(await loadIndex(true));
+  for (const f of files) {
+    const per = { ...(index.daily[f.date] ?? {}) };
+    if (heard) per[sci] = f.detections.filter((d) => d.sci === sci).length;
+    else delete per[sci];
+    index.daily[f.date] = per;
+    index.days[f.date] = { n: Object.values(per).reduce((a, n) => a + n, 0), species: Object.keys(per).length };
+  }
+  // first and last heard come from the days that still count
+  const left = Object.keys(index.daily).filter((d) => index.daily[d][sci] > 0).sort();
+  delete index.species[sci];
+  if (left.length) {
+    const calls = async (date: string) => ((await getJSON<DayFile>(dayPath(date)))?.detections ?? []).filter((d) => d.sci === sci);
+    const [a, b] = await Promise.all([calls(left[0]), calls(left[left.length - 1])]);
+    index.species[sci] = {
+      com: b.at(-1)?.com ?? entry.com,
+      first: `${left[0]} ${a[0]?.t ?? "00:00:00"}`,
+      last: `${left[left.length - 1]} ${b.at(-1)?.t ?? "00:00:00"}`,
+      total: 0,
+    };
+  }
+  sumTotals(index);
+  index.updated = now;
+  await putJSON(INDEX_KEY, index);
+  return files.map((f) => f.date);
 }
 
 /** Replace one or more whole days and rebuild the index entries they touch. */
@@ -43,14 +112,16 @@ export async function storeDays(
     await wipeAll();
     index = emptyIndex();
   }
+  const notHeard = await loadNotHeard(true);
 
   for (const day of days) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day.date)) continue;
-    const dets = day.detections
+    const all = day.detections
       .filter((d) => d && typeof d.sci === "string" && typeof d.t === "string")
       .map((d) => ({ t: d.t, sci: d.sci, com: d.com ?? d.sci, conf: Number(d.conf) || 0, ...(d.file ? { file: d.file } : {}), ...(d.clip ? { clip: d.clip } : {}) }))
       .sort((a, b) => a.t.localeCompare(b.t));
-    await putJSON(dayPath(day.date), { date: day.date, detections: dets, updated: now } satisfies DayFile);
+    await putJSON(dayPath(day.date), { date: day.date, detections: all, updated: now } satisfies DayFile);
+    const dets = heardIn({ date: day.date, detections: all }, notHeard);
 
     const perSpecies: Record<string, number> = {};
     for (const d of dets) perSpecies[d.sci] = (perSpecies[d.sci] ?? 0) + 1;
@@ -68,14 +139,7 @@ export async function storeDays(
     }
   }
 
-  // totals always derive from the per-day table so they stay consistent
-  for (const s of Object.values(index.species)) s.total = 0;
-  for (const perSpecies of Object.values(index.daily)) {
-    for (const [sci, n] of Object.entries(perSpecies)) {
-      if (index.species[sci]) index.species[sci].total += n;
-    }
-  }
-  for (const [sci, s] of Object.entries(index.species)) if (s.total === 0) delete index.species[sci];
+  sumTotals(index);
 
   index.updated = now;
   index.demo = !!meta.demo;
@@ -90,6 +154,7 @@ export async function wipeAll(): Promise<number> {
     ...(await listKeys("days/")),
     ...(await listKeys("clips/")),
     ...(await listKeys("index.json")),
+    ...(await listKeys(NOT_HEARD_KEY)),
   ];
   await deleteKeys(keys);
   clearMemo();
@@ -347,6 +412,13 @@ export async function statsFor(): Promise<StatsResponse> {
         return { sci, com: i.com, slug: i.slug, n: t.n, art: i.art };
       }),
     newThisWeek,
+    notHeard: Object.entries(await loadNotHeard())
+      .map(([sci, e]) => {
+        const i = describe(sci, e.com);
+        return { sci, com: i.com, slug: i.slug, art: i.art, dates: Object.keys(e.days).sort(), marked: Object.values(e.days).sort().at(-1) ?? "" };
+      })
+      .sort((a, b) => b.marked.localeCompare(a.marked))
+      .map(({ sci, com, slug, art, dates }) => ({ sci, com, slug, art, dates })),
     lifeList: Object.entries(index.species)
       .sort((a, b) => a[1].first.localeCompare(b[1].first))
       .map(([sci, s]) => {
@@ -369,7 +441,8 @@ export async function speciesDetail(slug: string): Promise<SpeciesDetail | null>
   let weekN = 0;
   // Recordings can be on any day the bird was heard, not only this week.
   const inWeek = new Set(week);
-  const heardOn = Object.entries(index.daily).filter(([, per]) => (per[sci] ?? 0) > 0).map(([date]) => date);
+  const heardOn = Object.entries(index.daily).filter(([, per]) => (per[sci] ?? 0) > 0).map(([date]) => date).sort();
+  const notHeardOn = Object.keys((await loadNotHeard())[sci]?.days ?? {}).sort();
   for (const day of await loadDays([...new Set([...week, ...heardOn])])) {
     for (const d of day.detections) {
       if (d.sci !== sci) continue;
@@ -385,7 +458,7 @@ export async function speciesDetail(slug: string): Promise<SpeciesDetail | null>
   const plain = (c: (typeof clips)[number] | undefined): Clip | null => (c ? { url: c.url, at: c.at, conf: c.conf } : null);
   const s = index.species[sci];
   const daysTotal = Object.keys(index.days).length;
-  const daysHeard = Object.values(index.daily).filter((per) => (per[sci] ?? 0) > 0).length;
+  const daysHeard = heardOn.length;
   const share = daysTotal ? daysHeard / daysTotal : 0;
   const rarity = share >= 0.5 ? "common" : share >= 0.2 ? "regular" : share >= 0.05 ? "occasional" : "rare";
   const toIso = (stamp: string) => {
@@ -410,6 +483,8 @@ export async function speciesDetail(slug: string): Promise<SpeciesDetail | null>
     todayClip: plain(clips.find((c) => c.date === today)),
     clipCount: clips.length,
     daysHeard,
+    heardOn,
+    notHeardOn,
     daysTotal,
     rarity,
     ...(index.station ? { station: publicStation(index.station) } : {}),

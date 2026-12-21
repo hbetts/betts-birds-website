@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { REFRESH_MINUTES } from "@/lib/config";
+import { BIRDS_CHANGED, withChange } from "./birdsChanged";
 
 /**
  * Fetch JSON now, then again every `everyMs` while the tab is in view. A hidden
@@ -19,7 +20,7 @@ export function usePolling<T>(url: string | null, everyMs = REFRESH_MINUTES * 60
     if (!url) return;
     lastLoad.current = Date.now();
     try {
-      const r = await fetch(url, { cache: "no-store" });
+      const r = await fetch(withChange(url), { cache: "no-store" });
       if (!r.ok) throw new Error(`${r.status}`);
       const j = (await r.json()) as T;
       if (alive.current) {
@@ -41,11 +42,13 @@ export function usePolling<T>(url: string | null, everyMs = REFRESH_MINUTES * 60
     const id = setInterval(() => due() && load(), everyMs);
     const onVis = () => due() && load();
     document.addEventListener("visibilitychange", onVis);
+    window.addEventListener(BIRDS_CHANGED, load);
     return () => {
       alive.current = false;
       clearTimeout(first);
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener(BIRDS_CHANGED, load);
     };
   }, [load, everyMs]);
 

@@ -151,6 +151,11 @@ export async function deleteKeys(keys: string[]): Promise<void> {
   }
 }
 
+/** Forget everything read before `at`, so the next reads see a change made then (perhaps by another server). */
+export function forgetBefore(at: number) {
+  for (const [k, v] of memo) if (v.at < at) memo.delete(k);
+}
+
 export function clearMemo() {
   memo.clear();
 }

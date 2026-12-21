@@ -13,6 +13,8 @@ import { AudioPlayer } from "./AudioPlayer";
 import { Bars } from "./Bars";
 import { RangeMap } from "./RangeMap";
 import { useMediaQuery } from "./usePolling";
+import { NotHeard } from "./NotHeard";
+import { BIRDS_CHANGED, withChange } from "./birdsChanged";
 
 type Seed = Pick<SpeciesSummary, "sci" | "com" | "slug" | "art"> & Partial<SpeciesSummary>;
 type Pose = "perched" | "flight";
@@ -33,16 +35,20 @@ export function BirdDetail({ slug, seed, shared = true, wide = false }: { slug: 
   // the parent keys this component by slug, so state starts fresh for each bird
   useEffect(() => {
     let alive = true;
-    fetch(`/api/species/${slug}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d: SpeciesDetail) => alive && setDetail(d))
-      .catch(() => alive && setMissing(true));
+    const load = () =>
+      fetch(withChange(`/api/species/${slug}`), { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+        .then((d: SpeciesDetail) => alive && setDetail(d))
+        .catch(() => alive && setMissing(true));
+    load();
+    window.addEventListener(BIRDS_CHANGED, load);
     fetch(`/api/species/${slug}/media`)
       .then((r) => (r.ok ? r.json() : null))
       .then((m: SpeciesMedia | null) => alive && m && setMedia(m))
       .catch(() => {});
     return () => {
       alive = false;
+      window.removeEventListener(BIRDS_CHANGED, load);
     };
   }, [slug]);
 
@@ -145,6 +151,7 @@ export function BirdDetail({ slug, seed, shared = true, wide = false }: { slug: 
           <Stat label="Days heard" value={`${detail.daysHeard}/${detail.daysTotal}`} />
         </div>
       )}
+      {detail && <NotHeard sci={detail.sci} heardOn={detail.heardOn} notHeardOn={detail.notHeardOn} />}
     </div>
   );
 
