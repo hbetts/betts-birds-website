@@ -11,20 +11,20 @@ Nothing in BirdNET-Pi or AvianVisitors is changed: the forwarder only reads
 ## Install (on the Pi, over SSH)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/hbetts/avian-companion/main/station/forward.py -o ~/avian-forward.py
+curl -fsSL https://raw.githubusercontent.com/hbetts/betts-birds-website/main/station/forward.py -o ~/avian-forward.py
 python3 ~/avian-forward.py          # writes ~/.avian-forward.json and stops
 nano ~/.avian-forward.json          # set "url" and "token"
 python3 ~/avian-forward.py --once   # sends everything once; check the app
 ```
 
-`url` is the deployed app, for example `https://avian-companion.vercel.app`.
+`url` is the deployed app, for example `https://bettsbirds.vercel.app`.
 `token` is the app's `INGEST_TOKEN` (the same value set on Vercel).
 Optional: `name`, `lat`, `lon` for the station, `clip_every_hours` (default 6).
 
 Then run it as a service:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/hbetts/avian-companion/main/station/avian-forward.service \
+curl -fsSL https://raw.githubusercontent.com/hbetts/betts-birds-website/main/station/avian-forward.service \
   | sudo tee /etc/systemd/system/avian-forward@.service >/dev/null
 sudo systemctl daemon-reload
 sudo systemctl enable --now avian-forward@$USER

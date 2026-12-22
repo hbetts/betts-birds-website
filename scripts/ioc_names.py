@@ -16,7 +16,7 @@ import json, re, sys
 from pathlib import Path
 import openpyxl
 
-HERE = Path(__file__).resolve().parent.parent          # avian-companion
+HERE = Path(__file__).resolve().parent.parent          # betts-birds-website
 ROOT = HERE.parent
 LISTS = [ROOT / "uganda_species.txt", ROOT / "extra_species.txt"]
 OUT = HERE / "scripts" / "ioc_names.json"

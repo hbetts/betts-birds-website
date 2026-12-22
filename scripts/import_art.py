@@ -15,15 +15,15 @@ stickers arrive (flying versions appear as Stickers/<slug>-2.png over time).
 Stickers only: a bird with no sticker gets no picture, never a painting (the
 user's choice, 10 Dec 2026).
 
-  python scripts/import_art.py            (from avian-companion; uses ../ paths)
+  python scripts/import_art.py            (from betts-birds-website; uses ../ paths)
 """
 from __future__ import annotations
 import hashlib, json, os, re, sys
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-HERE = Path(__file__).resolve().parent.parent          # avian-companion
-ROOT = HERE.parent                                     # jona-present
+HERE = Path(__file__).resolve().parent.parent          # betts-birds-website
+ROOT = HERE.parent                                     # betts-birds
 ILLUS = ROOT / "avian-art" / "avian" / "assets" / "illustrations"
 STICKERS = ILLUS / "Stickers"                          # huashu-bird-sticker, CC BY 4.0; the only art used
 STICKER_DATA = ROOT / "stickers" / "data"              # species.json (AviList + traits), matches.json (slug -> AviList)

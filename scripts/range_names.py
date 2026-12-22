@@ -22,7 +22,7 @@ from __future__ import annotations
 import json, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent.parent          # avian-companion
+HERE = Path(__file__).resolve().parent.parent          # betts-birds-website
 ROOT = HERE.parent
 LISTS = [ROOT / "uganda_species.txt", ROOT / "extra_species.txt"]
 OUT = HERE / "src" / "data" / "range-names.json"

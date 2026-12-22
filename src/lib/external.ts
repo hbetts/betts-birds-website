@@ -13,7 +13,7 @@ import { speciesBySlug } from "./species";
 type About = { title?: string; text?: string[]; more?: { title: string; text: string }[]; found?: string; habitat?: string; eats?: string; alt?: string; xc?: string[]; call?: SpeciesMedia["call"] };
 const ABOUT = aboutData as Record<string, About>;
 
-const UA = "avian-companion/1.0 (bird frame companion app)";
+const UA = "betts-birds/1.0 (bird frame website)";
 const TTL_MS = 30 * 24 * 3600 * 1000;
 const MEDIA_VERSION = 3; // bump to refetch every cached entry
 

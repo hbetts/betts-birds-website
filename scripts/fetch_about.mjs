@@ -18,7 +18,7 @@ async function ask(params) {
   const url = "https://en.wikipedia.org/w/api.php?" + new URLSearchParams({ action: "query", format: "json", formatversion: "2", redirects: "1", ...params });
   for (let tries = 0; tries < 12; tries++) {
     try {
-      const r = await fetch(url, { headers: { "User-Agent": "avian-companion/1.0 (bird frame companion app)" }, signal: AbortSignal.timeout(20000) });
+      const r = await fetch(url, { headers: { "User-Agent": "betts-birds/1.0 (bird frame website)" }, signal: AbortSignal.timeout(20000) });
       if (r.ok) return await r.json();
       await sleep((Number(r.headers.get("retry-after")) || 15) * 1000 + 1000);
     } catch {

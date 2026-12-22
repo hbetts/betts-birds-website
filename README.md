@@ -49,7 +49,7 @@ station's database. The first real post replaces any demo data.
 ## Artwork
 
 `scripts/import_art.py` builds `public/birds/*.webp` and `src/data/species.json`
-from the cut-out paintings in the sibling `jona-present` folders. Re-run it when
+from the cut-out paintings in the sibling `betts-birds` folders. Re-run it when
 more birds have been painted and cut out, then commit.
 
 ## API
