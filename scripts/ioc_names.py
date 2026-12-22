@@ -20,6 +20,9 @@ HERE = Path(__file__).resolve().parent.parent          # avian-companion
 ROOT = HERE.parent
 LISTS = [ROOT / "uganda_species.txt", ROOT / "extra_species.txt"]
 OUT = HERE / "scripts" / "ioc_names.json"
+# Names the family prefers to IOC's. Uganda's barn owls are the African race of Tyto alba,
+# so IOC's "Western Barn Owl" read like a European bird.
+LOCAL_NAMES = {"Tyto alba": "African Barn Owl"}
 
 
 def uk_spelling(name: str) -> str:
@@ -96,6 +99,7 @@ def main(master: str, crossref: str) -> int:
             else:
                 ioc = uk_spelling(com)
                 fallback.append(f"{sci} | {com} -> {ioc}")
+            ioc = LOCAL_NAMES.get(sci, ioc)
             names[sci] = ioc
             if ioc != com:
                 changed.append(f"{com} -> {ioc}")
