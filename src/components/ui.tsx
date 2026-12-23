@@ -20,6 +20,9 @@ export const Icon = {
   filter: ({ size = 16 }: IconProps) => (
     <svg width={size} height={size} viewBox="0 0 16 16" {...stroke} aria-hidden><path d="M2.5 4h11M4.5 8h7M6.5 12h3" /></svg>
   ),
+  sliders: ({ size = 18 }: IconProps) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...stroke} aria-hidden><path d="M3 6h7.5M14.5 6H17M3 14h2.5M9.5 14H17" /><circle cx="12.5" cy="6" r="2" /><circle cx="7.5" cy="14" r="2" /></svg>
+  ),
   search: ({ size = 17 }: IconProps) => (
     <svg width={size} height={size} viewBox="0 0 20 20" {...stroke} aria-hidden><circle cx="9" cy="9" r="5.5" /><path d="M13 13l4 4" /></svg>
   ),

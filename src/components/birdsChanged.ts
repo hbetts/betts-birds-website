@@ -1,6 +1,7 @@
 import { FRESH_MS } from "@/lib/config";
+import type { Rules } from "@/lib/rules";
 
-/** Sent on window after a bird is marked or put back, so whatever is on screen reloads. */
+/** Sent on window after a bird is marked or put back, or the rules change, so whatever is on screen reloads. */
 export const BIRDS_CHANGED = "birds-changed";
 
 let change: { server: number; here: number } | null = null;
@@ -11,9 +12,12 @@ export function withChange(url: string): string {
   return `${url}${url.includes("?") ? "&" : "?"}fresh=${change.server}`;
 }
 
-export async function sendNotHeard(sci: string, dates: string[], heard: boolean) {
-  const r = await fetch("/api/not-heard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sci, dates, heard }) });
+async function send(url: string, body: unknown) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error(`${r.status}`);
   change = { server: ((await r.json()) as { at: number }).at, here: Date.now() };
   window.dispatchEvent(new Event(BIRDS_CHANGED));
 }
+
+export const sendNotHeard = (sci: string, dates: string[], heard: boolean) => send("/api/not-heard", { sci, dates, heard });
+export const sendRules = (rules: Rules) => send("/api/rules", rules);

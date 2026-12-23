@@ -1,4 +1,5 @@
 /** Shapes shared by the station forwarder, the API and the UI. */
+import type { Rules } from "./rules";
 
 export type Detection = {
   t: string; // "HH:MM:SS" station-local
@@ -9,7 +10,8 @@ export type Detection = {
   clip?: string; // URL of an uploaded clip
 };
 
-export type DayFile = { date: string; detections: Detection[]; updated: string };
+/** `all`: the station sent every match, not only the birds that passed its rule (Bird Frame since 23 Dec 2026). */
+export type DayFile = { date: string; detections: Detection[]; updated: string; all?: boolean };
 
 /**
  * Birds someone marked "not heard": sci -> day -> when it was marked (ISO). Day files
@@ -28,6 +30,7 @@ export type IndexFile = {
   days: Record<string, { n: number; species: number }>;
   daily: Record<string, Record<string, number>>; // date -> sci -> count
   species: Record<string, SpeciesIndex>; // sci -> summary
+  rules?: Rules; // the rules these counts were made with
 };
 
 export type BirdEvent = {
@@ -38,6 +41,9 @@ export type BirdEvent = {
   conf?: number;
 };
 
+/** `maybe`: matches the station thinks too unsure to show. Kept apart, so an older site just ignores them. */
+export type StationDay = { date: string; detections: Detection[]; maybe?: Detection[] };
+
 /**
  * What the station posts. Each day is sent whole (the station's database is
  * the truth); the server derives the index from the days it has.
@@ -45,8 +51,8 @@ export type BirdEvent = {
 export type IngestPayload = {
   station?: { name?: string; lat?: number; lon?: number };
   demo?: boolean;
-  day?: { date: string; detections: Detection[] };
-  days?: { date: string; detections: Detection[] }[];
+  day?: StationDay;
+  days?: StationDay[];
   events?: BirdEvent[];
 };
 
@@ -123,6 +129,24 @@ export type StatsResponse = {
   /** Birds marked as false matches, latest mark first. */
   notHeard: { sci: string; com: string; slug: string; dates: string[]; art: SpeciesSummary["art"] }[];
   lifeList: { sci: string; com: string; slug: string; first: string; total: number; art: SpeciesSummary["art"] }[];
+};
+
+/** Every match on one day, for the Settings page. */
+export type MatchesResponse = {
+  date: string;
+  today: string;
+  dates: string[]; // days the station has sent, newest first
+  all: boolean; // false: only birds that passed the rule at the time were sent
+  rules: Rules;
+  birds: {
+    sci: string;
+    com: string;
+    slug: string;
+    art: SpeciesSummary["art"];
+    rare: boolean; // hardly ever recorded near Kampala
+    notHeard: boolean; // marked as a false match that day
+    calls: { t: string; conf: number }[]; // newest first
+  }[];
 };
 
 export type SpeciesDetail = Traits & {

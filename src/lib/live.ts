@@ -4,6 +4,7 @@
  * at most every 8 s, and once a minute when nothing changes); the page works out
  * from the times which birds are still singing.
  */
+import type { Rules } from "./rules";
 import type { ArtDims } from "./species";
 
 export const LIVE_KEY = "live.json";
@@ -19,9 +20,9 @@ export const LIVE_OFFLINE_SECONDS = 150;
 /** Live recordings are kept this long, then deleted. */
 export const LIVE_CLIP_KEEP_SECONDS = 2 * 3600;
 
-/** As Bird Frame sends it; times are ISO with the station's offset. */
+/** As Bird Frame sends it; times are ISO with the station's offset. `rules`: the ones it chose these birds by. */
 export type LiveBirdIn = { sci: string; com: string; first: string; last: string; n: number; conf?: number; clip?: string | null };
-export type LiveFile = { sent: string; received: string; listening: boolean; birds: LiveBirdIn[] };
+export type LiveFile = { sent: string; received: string; listening: boolean; birds: LiveBirdIn[]; rules?: Rules };
 
 export type LiveBird = {
   sci: string;

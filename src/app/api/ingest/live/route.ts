@@ -1,4 +1,6 @@
 import { hasToken, unauthorized } from "@/lib/auth";
+import { loadRules } from "@/lib/detections";
+import { readRules } from "@/lib/rules";
 import { putJSON } from "@/lib/store";
 import { LIVE_KEY, type LiveBirdIn, type LiveFile } from "@/lib/live";
 
@@ -13,7 +15,7 @@ const str = (s: unknown, max = 120) => (typeof s === "string" ? s.slice(0, max) 
  */
 export async function POST(req: Request) {
   if (!hasToken(req, "INGEST_TOKEN")) return unauthorized();
-  const body = (await req.json().catch(() => null)) as { sent?: unknown; listening?: unknown; birds?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { sent?: unknown; listening?: unknown; birds?: unknown; rules?: unknown } | null;
   if (!body || !isTime(body.sent) || !Array.isArray(body.birds)) {
     return Response.json({ error: "need sent and birds" }, { status: 400 });
   }
@@ -31,7 +33,8 @@ export async function POST(req: Request) {
       clip: /^(https:\/\/|\/api\/file\/)/.test(clip) ? clip : null,
     });
   }
-  const file: LiveFile = { sent: body.sent, received: new Date().toISOString(), listening: body.listening !== false, birds };
+  const rules = readRules(body.rules);
+  const file: LiveFile = { sent: body.sent, received: new Date().toISOString(), listening: body.listening !== false, birds, ...(rules ? { rules } : {}) };
   await putJSON(LIVE_KEY, file);
-  return Response.json({ ok: true, birds: birds.length });
+  return Response.json({ ok: true, birds: birds.length, rules: await loadRules() });
 }

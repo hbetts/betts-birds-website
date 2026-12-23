@@ -1,5 +1,5 @@
 import { hasToken, unauthorized } from "@/lib/auth";
-import { isNotHeard, loadNotHeard, storeDays, wipeAll } from "@/lib/detections";
+import { loadIndex, loadRules, storeDays, wipeAll } from "@/lib/detections";
 import { notifyEvents } from "@/lib/push";
 import type { IngestPayload } from "@/lib/model";
 
@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "bad json" }, { status: 400 });
   }
   const days = [...(payload.days ?? []), ...(payload.day ? [payload.day] : [])];
-  if (days.some((d) => !d || !/^\d{4}-\d{2}-\d{2}$/.test(d.date) || !Array.isArray(d.detections))) {
+  if (days.some((d) => !d || !/^\d{4}-\d{2}-\d{2}$/.test(d.date) || !Array.isArray(d.detections) || (d.maybe !== undefined && !Array.isArray(d.maybe)))) {
     return Response.json({ error: "each day needs date and detections[]" }, { status: 400 });
   }
   const index = days.length ? await storeDays(days, { demo: !!payload.demo, station: payload.station }) : null;
@@ -24,8 +24,9 @@ export async function POST(req: Request) {
   let notified = 0;
   if (payload.events?.length) {
     const origin = new URL(req.url).origin;
-    const notHeard = await loadNotHeard();
-    const events = payload.events.filter((e) => !isNotHeard(notHeard, e.sci, e.time.slice(0, 10)));
+    // only birds the site shows that day: sure enough, and not marked "not heard"
+    const daily = (index ?? (await loadIndex(true))).daily;
+    const events = payload.events.filter((e) => daily[e.time.slice(0, 10)]?.[e.sci]);
     notified = await notifyEvents(events.slice(0, 50), process.env.PUBLIC_ORIGIN || origin);
   }
   return Response.json({
@@ -33,6 +34,7 @@ export async function POST(req: Request) {
     days: days.map((d) => ({ date: d.date, n: d.detections.length })),
     species: index ? Object.keys(index.species).length : undefined,
     notified,
+    rules: await loadRules(), // Bird Frame follows these for what it sends and announces
   });
 }
 

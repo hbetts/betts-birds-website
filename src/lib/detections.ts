@@ -11,15 +11,22 @@ import type {
   Clip,
   SpeciesSummary,
   StatsResponse,
+  MatchesResponse,
+  StationDay,
   Traits,
 } from "./model";
 import { dayKey, lastDays, localToMs, hourOf } from "./time";
 import { describe, traitsOf } from "./species";
 import { STATION_TZ, MAX_RECORDINGS_MB } from "./config";
+import { DEFAULT_RULES, passes, readRules, sameRules, type Rules } from "./rules";
+import rareList from "@/data/rare.json";
 
 export const INDEX_KEY = "index.json";
 export const NOT_HEARD_KEY = "not-heard.json";
+export const RULES_KEY = "rules.json";
 export const dayPath = (date: string) => `days/${date}.json`;
+
+const rare = new Set(rareList as string[]);
 
 const emptyIndex = (): IndexFile => ({ updated: new Date(0).toISOString(), days: {}, daily: {}, species: {} });
 
@@ -28,8 +35,12 @@ export async function loadIndex(fresh = false): Promise<IndexFile> {
 }
 
 export async function loadDays(dates: string[]): Promise<DayFile[]> {
-  const [files, notHeard] = await Promise.all([Promise.all(dates.map((d) => getJSON<DayFile>(dayPath(d)))), loadNotHeard()]);
-  return files.filter((f): f is DayFile => !!f).map((f) => ({ ...f, detections: heardIn(f, notHeard) }));
+  const [files, notHeard, rules] = await Promise.all([Promise.all(dates.map((d) => getJSON<DayFile>(dayPath(d)))), loadNotHeard(), loadRules()]);
+  return files.filter((f): f is DayFile => !!f).map((f) => ({ ...f, detections: heardIn(f, notHeard, rules) }));
+}
+
+export async function loadRules(fresh = false): Promise<Rules> {
+  return readRules(await getJSON<Rules>(RULES_KEY, { fresh })) ?? DEFAULT_RULES;
 }
 
 export async function loadNotHeard(fresh = false): Promise<NotHeardFile> {
@@ -38,9 +49,61 @@ export async function loadNotHeard(fresh = false): Promise<NotHeardFile> {
 
 export const isNotHeard = (file: NotHeardFile, sci: string, date: string) => !!file[sci]?.days[date];
 
-/** A day's calls without the birds marked "not heard" that day. */
-const heardIn = (day: { date: string; detections: Detection[] }, notHeard: NotHeardFile) =>
-  day.detections.filter((d) => !isNotHeard(notHeard, d.sci, day.date));
+function bySpecies(detections: Detection[]): Map<string, Detection[]> {
+  const out = new Map<string, Detection[]>();
+  for (const d of detections) {
+    const calls = out.get(d.sci);
+    if (calls) calls.push(d);
+    else out.set(d.sci, [d]);
+  }
+  return out;
+}
+
+/** A day's calls of the birds sure enough to show, without those marked "not heard" that day. */
+function heardIn(day: { date: string; detections: Detection[] }, notHeard: NotHeardFile, rules: Rules): Detection[] {
+  const show = new Set<string>();
+  for (const [sci, calls] of bySpecies(day.detections)) {
+    if (!isNotHeard(notHeard, sci, day.date) && passes(calls.map((d) => d.conf), rare.has(sci), rules)) show.add(sci);
+  }
+  return day.detections.filter((d) => show.has(d.sci));
+}
+
+/** Put one day's shown calls into the index (call sumTotals once all days are in). */
+function indexDay(index: IndexFile, date: string, dets: Detection[]) {
+  const perSpecies: Record<string, number> = {};
+  for (const d of dets) perSpecies[d.sci] = (perSpecies[d.sci] ?? 0) + 1;
+  index.daily[date] = perSpecies;
+  index.days[date] = { n: dets.length, species: Object.keys(perSpecies).length };
+
+  // first/last timestamps for the species heard this day
+  for (const d of dets) {
+    const stamp = `${date} ${d.t}`;
+    const s = index.species[d.sci] ?? { com: d.com, first: stamp, last: stamp, total: 0 };
+    if (stamp < s.first) s.first = stamp;
+    if (stamp > s.last) s.last = stamp;
+    s.com = d.com || s.com;
+    index.species[d.sci] = s;
+  }
+}
+
+/** The index made again from every stored day, under these rules. */
+async function rebuildIndex(old: IndexFile, notHeard: NotHeardFile, rules: Rules): Promise<IndexFile> {
+  const index: IndexFile = { ...old, updated: new Date().toISOString(), days: {}, daily: {}, species: {}, rules };
+  const keys = (await listKeys("days/")).sort();
+  for (let i = 0; i < keys.length; i += 40) {
+    const files = await Promise.all(keys.slice(i, i + 40).map((k) => getJSON<DayFile>(k, { fresh: true })));
+    for (const f of files) if (f) indexDay(index, f.date, heardIn(f, notHeard, rules));
+  }
+  sumTotals(index);
+  return index;
+}
+
+/** Change what the site shows, on every day so far as well as from now on. */
+export async function saveRules(rules: Rules): Promise<void> {
+  await putJSON(RULES_KEY, rules);
+  const [index, notHeard] = await Promise.all([loadIndex(true), loadNotHeard(true)]);
+  await putJSON(INDEX_KEY, await rebuildIndex(index, notHeard, rules));
+}
 
 /** Totals always derive from the per-day table so they stay consistent. */
 function sumTotals(index: IndexFile) {
@@ -59,6 +122,7 @@ function sumTotals(index: IndexFile) {
  */
 export async function markNotHeard(sci: string, dates: string[], heard: boolean): Promise<string[]> {
   const notHeard = structuredClone(await loadNotHeard(true));
+  const rules = await loadRules(true);
   const files = (await Promise.all([...new Set(dates)].map((d) => getJSON<DayFile>(dayPath(d), { fresh: true })))).filter(
     (f): f is DayFile => !!f?.detections.some((d) => d.sci === sci) && isNotHeard(notHeard, sci, f.date) === heard,
   );
@@ -75,7 +139,8 @@ export async function markNotHeard(sci: string, dates: string[], heard: boolean)
   const index = structuredClone(await loadIndex(true));
   for (const f of files) {
     const per = { ...(index.daily[f.date] ?? {}) };
-    if (heard) per[sci] = f.detections.filter((d) => d.sci === sci).length;
+    const n = heardIn(f, notHeard, rules).filter((d) => d.sci === sci).length; // 0 if marked, or too unsure
+    if (n) per[sci] = n;
     else delete per[sci];
     index.daily[f.date] = per;
     index.days[f.date] = { n: Object.values(per).reduce((a, n) => a + n, 0), species: Object.keys(per).length };
@@ -101,7 +166,7 @@ export async function markNotHeard(sci: string, dates: string[], heard: boolean)
 
 /** Replace one or more whole days and rebuild the index entries they touch. */
 export async function storeDays(
-  days: { date: string; detections: Detection[] }[],
+  days: StationDay[],
   meta: { demo?: boolean; station?: IndexFile["station"] },
 ): Promise<IndexFile> {
   const now = new Date().toISOString();
@@ -112,34 +177,21 @@ export async function storeDays(
     await wipeAll();
     index = emptyIndex();
   }
-  const notHeard = await loadNotHeard(true);
+  const [notHeard, rules] = await Promise.all([loadNotHeard(true), loadRules(true)]);
 
   for (const day of days) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day.date)) continue;
-    const all = day.detections
+    const all = [...day.detections, ...(day.maybe ?? [])]
       .filter((d) => d && typeof d.sci === "string" && typeof d.t === "string")
       .map((d) => ({ t: d.t, sci: d.sci, com: d.com ?? d.sci, conf: Number(d.conf) || 0, ...(d.file ? { file: d.file } : {}), ...(d.clip ? { clip: d.clip } : {}) }))
       .sort((a, b) => a.t.localeCompare(b.t));
-    await putJSON(dayPath(day.date), { date: day.date, detections: all, updated: now } satisfies DayFile);
-    const dets = heardIn({ date: day.date, detections: all }, notHeard);
-
-    const perSpecies: Record<string, number> = {};
-    for (const d of dets) perSpecies[d.sci] = (perSpecies[d.sci] ?? 0) + 1;
-    index.daily[day.date] = perSpecies;
-    index.days[day.date] = { n: dets.length, species: Object.keys(perSpecies).length };
-
-    // first/last timestamps for the species heard this day
-    for (const d of dets) {
-      const stamp = `${day.date} ${d.t}`;
-      const s = index.species[d.sci] ?? { com: d.com, first: stamp, last: stamp, total: 0 };
-      if (stamp < s.first) s.first = stamp;
-      if (stamp > s.last) s.last = stamp;
-      s.com = d.com || s.com;
-      index.species[d.sci] = s;
-    }
+    await putJSON(dayPath(day.date), { date: day.date, detections: all, updated: now, ...(day.maybe ? { all: true } : {}) } satisfies DayFile);
+    indexDay(index, day.date, heardIn({ date: day.date, detections: all }, notHeard, rules));
   }
 
   sumTotals(index);
+  // counted under other rules (they changed while a post was being stored): count every day again
+  if (!index.rules || !sameRules(index.rules, rules)) index = await rebuildIndex(index, notHeard, rules);
 
   index.updated = now;
   index.demo = !!meta.demo;
@@ -426,6 +478,38 @@ export async function statsFor(): Promise<StatsResponse> {
         return { sci, com: i.com, slug: i.slug, first: s.first, total: s.total, art: i.art };
       }),
   };
+}
+
+/** Every match the station sent for a day, with what the Settings page needs to explain it. */
+export async function matchesFor(date: string): Promise<MatchesResponse> {
+  const [day, index, notHeard, rules] = await Promise.all([getJSON<DayFile>(dayPath(date)), loadIndex(), loadNotHeard(), loadRules()]);
+  return {
+    date,
+    today: dayKey(),
+    dates: Object.keys(index.days).sort().reverse(),
+    all: !!day?.all,
+    rules,
+    birds: [...bySpecies(day?.detections ?? [])]
+      .map(([sci, calls]) => {
+        const i = describe(sci, calls[0].com);
+        return {
+          sci,
+          com: i.com,
+          slug: i.slug,
+          art: i.art,
+          rare: rare.has(sci),
+          notHeard: isNotHeard(notHeard, sci, date),
+          calls: calls.map(({ t, conf }) => ({ t, conf })).reverse(),
+        };
+      })
+      .filter((b) => b.art.perched || b.art.flight), // no sticker: the bird isn't shown anywhere
+  };
+}
+
+/** May this bird be on the Live page? `best`: its highest certainty in the last hour. */
+export async function shownLive(): Promise<(sci: string, date: string, best: number) => boolean> {
+  const [index, rules] = await Promise.all([loadIndex(), loadRules()]);
+  return (sci, date, best) => !!index.daily[date]?.[sci] || passes([best], rare.has(sci), rules);
 }
 
 export async function speciesDetail(slug: string): Promise<SpeciesDetail | null> {

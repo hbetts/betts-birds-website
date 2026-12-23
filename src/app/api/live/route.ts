@@ -1,5 +1,6 @@
 import { getJSON } from "@/lib/store";
-import { isNotHeard, loadNotHeard } from "@/lib/detections";
+import { isNotHeard, loadNotHeard, loadRules, shownLive } from "@/lib/detections";
+import { DEFAULT_RULES, sameRules } from "@/lib/rules";
 import { seeChanges } from "@/lib/fresh";
 import { describe } from "@/lib/species";
 import { LIVE_KEEP_SECONDS, LIVE_KEY, LIVE_SHARED_SECONDS, type LiveFile, type LiveResponse } from "@/lib/live";
@@ -16,11 +17,15 @@ export async function GET(req: Request) {
   seeChanges(req);
   const notHeard = await loadNotHeard();
   const file = await getJSON<LiveFile>(LIVE_KEY, { maxAgeMs: LIVE_SHARED_SECONDS * 1000 });
+  // Bird Frame already follows the site's rules; check for it only until it has caught up with a change
+  const caughtUp = sameRules(file?.rules ?? DEFAULT_RULES, await loadRules());
+  const shown = caughtUp ? () => true : await shownLive();
   const now = new Date();
   const sent = file ? Date.parse(file.sent) : 0;
   const birds = (file?.birds ?? [])
     .filter((b) => sent - Date.parse(b.last) <= LIVE_KEEP_SECONDS * 1000)
     .filter((b) => !isNotHeard(notHeard, b.sci, b.last.slice(0, 10))) // the station's own date
+    .filter((b) => shown(b.sci, b.last.slice(0, 10), b.conf ?? 0))
     .map((b) => {
       const d = describe(b.sci, b.com);
       return { sci: b.sci, com: d.com, slug: d.slug, art: d.art, first: b.first, last: b.last, n: b.n, clip: b.clip ?? null };
