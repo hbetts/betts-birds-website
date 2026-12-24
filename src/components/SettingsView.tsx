@@ -7,6 +7,7 @@ import { fmtDay, plural } from "@/lib/format";
 import { sendRules } from "./birdsChanged";
 import { BirdArt } from "./BirdArt";
 import { Header } from "./Header";
+import { Block } from "./NotHeard";
 import { Segmented, Switch } from "./ui";
 import { usePolling } from "./usePolling";
 
@@ -21,7 +22,8 @@ function judge(b: MatchesResponse["birds"][number], rules: Rules): Match {
   const best = Math.max(...confs);
   const shown = !b.notHeard && passes(confs, b.rare, rules);
   let why = "";
-  if (b.notHeard) why = "Marked as not heard";
+  if (b.blocked) why = "Blocked";
+  else if (b.notHeard) why = "Marked as not heard";
   else if (!shown && b.rare) why = `Rare here, so it needs ${pct(rules.rareSure)}`;
   else if (!shown) {
     const n = confs.filter((c) => c >= rules.floor).length;
@@ -102,7 +104,10 @@ export function SettingsView() {
                 {note === "failed" ? "That didn’t work. Try again." : note === "saved" ? "Saved. The whole site now follows this." : "Changes the site for everyone, past days included. Nothing is deleted. The frame keeps its own rule."}
               </p>
             </section>
-            <Matches data={data} rules={rules} trying={changed} day={day} onDay={setDay} />
+            <div className="min-w-0 grid gap-8">
+              {data.blocked.length > 0 && <Blocked birds={data.blocked} />}
+              <Matches data={data} rules={rules} trying={changed} day={day} onDay={setDay} />
+            </div>
           </div>
           </>
         )}
@@ -136,6 +141,25 @@ function Slider({ label, hint, value, onChange, min, max, show = pct }: { label:
   );
 }
 
+/** Birds never shown on any day. Blocked from a bird's own page, or from the matches below. */
+function Blocked({ birds }: { birds: MatchesResponse["blocked"] }) {
+  return (
+    <section aria-labelledby="blocked-title" className="card p-5 sm:p-6">
+      <h2 id="blocked-title" className="title text-xl">Blocked birds</h2>
+      <p className="text-[13px]" style={{ color: "var(--muted)" }}>Never shown on the website or the frame.</p>
+      <ul className="mt-2 divide-y hairline">
+        {birds.map((b) => (
+          <li key={b.sci} className="hairline flex items-center gap-3 py-2 min-h-14">
+            <span className="w-11 h-11 relative shrink-0 opacity-60"><BirdArt species={b} /></span>
+            <Link href={`/bird/${b.slug}`} className="flex-1 min-w-0 font-medium leading-tight hover:underline underline-offset-2">{b.com}</Link>
+            <Block sci={b.sci} com={b.com} blocked />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Matches({ data, rules, trying, day, onDay }: { data: MatchesResponse; rules: Rules; trying: boolean; day: string | null; onDay: (d: string | null) => void }) {
   const [view, setView] = useState<"bird" | "time">("bird");
   const birds = useMemo(() => data.birds.map((b) => judge(b, rules)).sort((a, b) => b.best - a.best || b.calls.length - a.calls.length), [data, rules]);
@@ -156,7 +180,7 @@ function Matches({ data, rules, trying, day, onDay }: { data: MatchesResponse; r
       <p className="mt-2 text-sm" style={{ color: "var(--muted)" }} aria-live="polite">
         {birds.length === 0
           ? "No matches on this day."
-          : `${plural(shown.length, "bird")} ${trying ? "would be shown" : "shown"}, ${hidden.length} ${trying ? "would be hidden" : "hidden"}${trying ? ". Not saved yet." : "."}`}
+          : `${plural(shown.length, "bird")} ${trying ? "would be shown" : "shown"}, ${hidden.length} ${trying ? "would be hidden" : "hidden"}${trying ? ". Not saved yet." : "."}${view === "bird" ? " Open a bird to block it." : ""}`}
       </p>
       {!data.all && birds.length > 0 && (
         <p className="mt-2 text-sm" style={{ color: "var(--muted)" }}>
@@ -209,7 +233,10 @@ function Group({ title, birds }: { title: string; birds: Match[] }) {
                     </li>
                   ))}
                 </ul>
-                <Link href={`/bird/${b.slug}`} className="tap inline-flex items-center mt-2 text-sm underline underline-offset-2">About this bird</Link>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <Link href={`/bird/${b.slug}`} className="tap inline-flex items-center text-sm underline underline-offset-2">About this bird</Link>
+                  <Block sci={b.sci} com={b.com} blocked={b.blocked} />
+                </div>
               </div>
             </details>
           </li>

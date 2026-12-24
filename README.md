@@ -50,7 +50,8 @@ station's database. The first real post replaces any demo data.
 
 BirdNET gives every match a certainty. The rules in `src/lib/rules.ts` decide
 which birds are shown, and the Settings page changes them (kept in
-`rules.json`). Day files keep every match. The birds held to the stricter
+`rules.json`). Birds marked "not heard" on some days, or blocked for good, are in
+`not-heard.json`. Day files keep every match. The birds held to the stricter
 rule are in `src/data/rare.json`, made by `scripts/rare_birds.py`.
 
 ## Artwork
@@ -70,7 +71,8 @@ more birds have been painted and cut out, then commit.
 | `GET /api/matches?date=YYYY-MM-DD` | Every match on a day with its certainty, shown on the site or not, and the rules (Settings page) |
 | `POST /api/rules` | `{ sure, repeats, floor, rareSure }`: how sure a match must be to appear. Applies to every day, past ones too. No password; nothing is deleted |
 | `POST /api/not-heard` | `{ sci, dates, heard }`: hide a false match on those days, or put it back (`heard: true`). No password; nothing is deleted |
-| `POST /api/ingest` | Station posts `{ days: [{date, detections, maybe}], events }`; `maybe` holds the matches it thinks too unsure to show. The answer includes the rules, which Bird Frame follows |
+| `POST /api/block` | `{ sci, blocked }`: never show a bird on any day, on the site or the frame, or let it back (`blocked: false`). No password; nothing is deleted |
+| `POST /api/ingest` | Station posts `{ days: [{date, detections, maybe}], events }`; `maybe` holds the matches it thinks too unsure to show. The answer includes the rules and the blocked birds, which Bird Frame follows |
 | `POST /api/ingest/clip` | Station uploads a recording (multipart) |
 | `GET/POST/DELETE /api/push` | Web Push subscription management |
 

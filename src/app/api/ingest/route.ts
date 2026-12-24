@@ -1,5 +1,5 @@
 import { hasToken, unauthorized } from "@/lib/auth";
-import { loadIndex, loadRules, storeDays, wipeAll } from "@/lib/detections";
+import { blockedIn, loadIndex, loadNotHeard, loadRules, storeDays, wipeAll } from "@/lib/detections";
 import { notifyEvents } from "@/lib/push";
 import type { IngestPayload } from "@/lib/model";
 
@@ -35,6 +35,7 @@ export async function POST(req: Request) {
     species: index ? Object.keys(index.species).length : undefined,
     notified,
     rules: await loadRules(), // Bird Frame follows these for what it sends and announces
+    blocked: blockedIn(await loadNotHeard(true)), // and keeps these off the frame as well
   });
 }
 

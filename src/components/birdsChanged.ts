@@ -20,4 +20,5 @@ async function send(url: string, body: unknown) {
 }
 
 export const sendNotHeard = (sci: string, dates: string[], heard: boolean) => send("/api/not-heard", { sci, dates, heard });
+export const sendBlocked = (sci: string, blocked: boolean) => send("/api/block", { sci, blocked });
 export const sendRules = (rules: Rules) => send("/api/rules", rules);

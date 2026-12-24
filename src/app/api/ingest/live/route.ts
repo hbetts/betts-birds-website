@@ -1,5 +1,5 @@
 import { hasToken, unauthorized } from "@/lib/auth";
-import { loadRules } from "@/lib/detections";
+import { blockedIn, loadNotHeard, loadRules } from "@/lib/detections";
 import { readRules } from "@/lib/rules";
 import { putJSON } from "@/lib/store";
 import { LIVE_KEY, type LiveBirdIn, type LiveFile } from "@/lib/live";
@@ -36,5 +36,6 @@ export async function POST(req: Request) {
   const rules = readRules(body.rules);
   const file: LiveFile = { sent: body.sent, received: new Date().toISOString(), listening: body.listening !== false, birds, ...(rules ? { rules } : {}) };
   await putJSON(LIVE_KEY, file);
-  return Response.json({ ok: true, birds: birds.length, rules: await loadRules() });
+  // read afresh: servers holding older copies would have the frame redraw a bird on and off
+  return Response.json({ ok: true, birds: birds.length, rules: await loadRules(), blocked: blockedIn(await loadNotHeard(true)) });
 }

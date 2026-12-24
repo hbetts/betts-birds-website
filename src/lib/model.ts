@@ -16,9 +16,10 @@ export type DayFile = { date: string; detections: Detection[]; updated: string; 
 /**
  * Birds someone marked "not heard": sci -> day -> when it was marked (ISO). Day files
  * keep every call the station sent; these are left out whenever a day is read, so the
- * mark survives the station re-sending the day and can be undone.
+ * mark survives the station re-sending the day and can be undone. `always` (when it was
+ * set, ISO) blocks the bird: not heard on any day, past or to come, nor on the frame.
  */
-export type NotHeardFile = Record<string, { com: string; days: Record<string, string> }>;
+export type NotHeardFile = Record<string, { com: string; days: Record<string, string>; always?: string }>;
 
 /** first/last are "YYYY-MM-DD HH:MM:SS" station-local. */
 export type SpeciesIndex = { com: string; first: string; last: string; total: number };
@@ -138,6 +139,7 @@ export type MatchesResponse = {
   dates: string[]; // days the station has sent, newest first
   all: boolean; // false: only birds that passed the rule at the time were sent
   rules: Rules;
+  blocked: { sci: string; com: string; slug: string; art: SpeciesSummary["art"] }[]; // never shown, whatever the day
   birds: {
     sci: string;
     com: string;
@@ -145,6 +147,7 @@ export type MatchesResponse = {
     art: SpeciesSummary["art"];
     rare: boolean; // hardly ever recorded near Kampala
     notHeard: boolean; // marked as a false match that day
+    blocked: boolean;
     calls: { t: string; conf: number }[]; // newest first
   }[];
 };
@@ -168,6 +171,7 @@ export type SpeciesDetail = Traits & {
   daysHeard: number;
   heardOn: string[]; // every day it was heard, oldest first
   notHeardOn: string[]; // days marked as a false match, oldest first
+  blocked: boolean; // never shown, on the site or the frame
   daysTotal: number;
   rarity: "common" | "regular" | "occasional" | "rare";
   station?: { name?: string; lat?: number; lon?: number };

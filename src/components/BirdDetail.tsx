@@ -151,7 +151,7 @@ export function BirdDetail({ slug, seed, shared = true, wide = false }: { slug: 
           <Stat label="Days heard" value={`${detail.daysHeard}/${detail.daysTotal}`} />
         </div>
       )}
-      {detail && <NotHeard sci={detail.sci} heardOn={detail.heardOn} notHeardOn={detail.notHeardOn} />}
+      {detail && <NotHeard sci={detail.sci} com={detail.com} heardOn={detail.heardOn} notHeardOn={detail.notHeardOn} blocked={detail.blocked} />}
     </div>
   );
 

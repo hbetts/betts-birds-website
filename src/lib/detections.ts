@@ -47,7 +47,10 @@ export async function loadNotHeard(fresh = false): Promise<NotHeardFile> {
   return (await getJSON<NotHeardFile>(NOT_HEARD_KEY, { fresh })) ?? {};
 }
 
-export const isNotHeard = (file: NotHeardFile, sci: string, date: string) => !!file[sci]?.days[date];
+export const isNotHeard = (file: NotHeardFile, sci: string, date: string) => !!file[sci]?.always || !!file[sci]?.days[date];
+
+/** Birds never to be shown. Bird Frame gets this list with every answer and keeps them off the frame. */
+export const blockedIn = (file: NotHeardFile) => Object.keys(file).filter((sci) => file[sci].always).sort();
 
 function bySpecies(detections: Detection[]): Map<string, Detection[]> {
   const out = new Map<string, Detection[]>();
@@ -124,7 +127,7 @@ export async function markNotHeard(sci: string, dates: string[], heard: boolean)
   const notHeard = structuredClone(await loadNotHeard(true));
   const rules = await loadRules(true);
   const files = (await Promise.all([...new Set(dates)].map((d) => getJSON<DayFile>(dayPath(d), { fresh: true })))).filter(
-    (f): f is DayFile => !!f?.detections.some((d) => d.sci === sci) && isNotHeard(notHeard, sci, f.date) === heard,
+    (f): f is DayFile => !!f?.detections.some((d) => d.sci === sci) && !!notHeard[sci]?.days[f.date] === heard,
   );
   if (!files.length) return [];
   const now = new Date().toISOString();
@@ -133,7 +136,7 @@ export async function markNotHeard(sci: string, dates: string[], heard: boolean)
     if (heard) delete entry.days[f.date];
     else entry.days[f.date] = now;
   }
-  if (!Object.keys(entry.days).length) delete notHeard[sci];
+  if (!Object.keys(entry.days).length && !entry.always) delete notHeard[sci];
   await putJSON(NOT_HEARD_KEY, notHeard);
 
   const index = structuredClone(await loadIndex(true));
@@ -162,6 +165,20 @@ export async function markNotHeard(sci: string, dates: string[], heard: boolean)
   index.updated = now;
   await putJSON(INDEX_KEY, index);
   return files.map((f) => f.date);
+}
+
+/** Never show a bird again, past days included, or (blocked = false) let it back. Its days marked "not heard" stay marked. */
+export async function setBlocked(sci: string, blocked: boolean): Promise<void> {
+  const notHeard = structuredClone(await loadNotHeard(true));
+  if (!!notHeard[sci]?.always === blocked) return;
+  if (blocked) (notHeard[sci] ??= { com: describe(sci).com, days: {} }).always = new Date().toISOString();
+  else {
+    delete notHeard[sci].always;
+    if (!Object.keys(notHeard[sci].days).length) delete notHeard[sci];
+  }
+  await putJSON(NOT_HEARD_KEY, notHeard);
+  const [index, rules] = await Promise.all([loadIndex(true), loadRules(true)]);
+  await putJSON(INDEX_KEY, await rebuildIndex(index, notHeard, rules));
 }
 
 /** Replace one or more whole days and rebuild the index entries they touch. */
@@ -465,6 +482,7 @@ export async function statsFor(): Promise<StatsResponse> {
       }),
     newThisWeek,
     notHeard: Object.entries(await loadNotHeard())
+      .filter(([, e]) => Object.keys(e.days).length) // birds only blocked are listed on the Settings page
       .map(([sci, e]) => {
         const i = describe(sci, e.com);
         return { sci, com: i.com, slug: i.slug, art: i.art, dates: Object.keys(e.days).sort(), marked: Object.values(e.days).sort().at(-1) ?? "" };
@@ -489,6 +507,10 @@ export async function matchesFor(date: string): Promise<MatchesResponse> {
     dates: Object.keys(index.days).sort().reverse(),
     all: !!day?.all,
     rules,
+    blocked: blockedIn(notHeard)
+      .map((sci) => describe(sci, notHeard[sci].com))
+      .map(({ sci, com, slug, art }) => ({ sci, com, slug, art }))
+      .sort((a, b) => a.com.localeCompare(b.com)),
     birds: [...bySpecies(day?.detections ?? [])]
       .map(([sci, calls]) => {
         const i = describe(sci, calls[0].com);
@@ -499,6 +521,7 @@ export async function matchesFor(date: string): Promise<MatchesResponse> {
           art: i.art,
           rare: rare.has(sci),
           notHeard: isNotHeard(notHeard, sci, date),
+          blocked: !!notHeard[sci]?.always,
           calls: calls.map(({ t, conf }) => ({ t, conf })).reverse(),
         };
       })
@@ -526,7 +549,8 @@ export async function speciesDetail(slug: string): Promise<SpeciesDetail | null>
   // Recordings can be on any day the bird was heard, not only this week.
   const inWeek = new Set(week);
   const heardOn = Object.entries(index.daily).filter(([, per]) => (per[sci] ?? 0) > 0).map(([date]) => date).sort();
-  const notHeardOn = Object.keys((await loadNotHeard())[sci]?.days ?? {}).sort();
+  const marks = (await loadNotHeard())[sci];
+  const notHeardOn = Object.keys(marks?.days ?? {}).sort();
   for (const day of await loadDays([...new Set([...week, ...heardOn])])) {
     for (const d of day.detections) {
       if (d.sci !== sci) continue;
@@ -569,6 +593,7 @@ export async function speciesDetail(slug: string): Promise<SpeciesDetail | null>
     daysHeard,
     heardOn,
     notHeardOn,
+    blocked: !!marks?.always,
     daysTotal,
     rarity,
     ...(index.station ? { station: publicStation(index.station) } : {}),
