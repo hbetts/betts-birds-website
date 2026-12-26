@@ -3,8 +3,8 @@
 A companion web app for the bird frame: the same collage of birds heard at the
 window that the e-ink frame shows, with more range (today, 24 hours, week,
 month, all time), a page for every bird (its calls, where it lives, when it
-sings, links to Wikipedia, eBird and the Cornell Lab), stats, and notifications
-when a new bird is heard.
+sings, links to Wikipedia, eBird and the Cornell Lab), stats, and a button to
+share the site with friends.
 
 Built with Next.js, Motion (springs, interruptible sheets, shared-element
 transitions), Tailwind, Cloudflare R2 and Web Push. Artwork is the same
@@ -76,7 +76,7 @@ more birds have been painted and cut out, then commit.
 | `POST /api/correct` | `{ sci, to, dates }` or `{ sci, to, always: true }`: what the site calls `sci` was really `to`, on those days or on every day past and to come. `{ sci, undo: true }` believes BirdNET's `sci` again. No password; nothing is deleted |
 | `POST /api/ingest` | Station posts `{ days: [{date, detections, maybe}], events }`; `maybe` holds the matches it thinks too unsure to show. The answer includes the rules, the birds to keep off the frame (`blocked`, with today's wrong names) and `corrected` (BirdNET's name -> the real bird). Bird Frame follows the first two; it needs an update to draw the real bird on the frame |
 | `POST /api/ingest/clip` | Station uploads a recording (multipart) |
-| `GET/POST/DELETE /api/push` | Web Push subscription management |
+| `GET/POST/DELETE /api/push` | Web Push subscription management. The site no longer has a button for this; devices already signed up still get alerts |
 
 ## Credits
 

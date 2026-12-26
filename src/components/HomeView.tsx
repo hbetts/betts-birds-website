@@ -10,7 +10,7 @@ import { BirdList } from "./BirdList";
 import { BirdCard, STICKER_CREDIT, type CardTarget } from "./BirdCard";
 import { BirdSheet } from "./BirdSheet";
 import { Rhythm } from "./Rhythm";
-import { NotifyButton } from "./NotifyButton";
+import { ShareButton } from "./ShareButton";
 import { Toolbar, type Taxa, type View, groupsOf } from "./Toolbar";
 import { useDisplayPrefs, type SortKey } from "./prefs";
 import { usePolling } from "./usePolling";
@@ -122,7 +122,7 @@ export function HomeView() {
               {shown?.demo && <span style={{ color: "var(--accent)" }}> · demo data</span>}
             </p>
           </div>
-          <NotifyButton variant="primary" />
+          <ShareButton />
         </section>
 
         {/* toolbar */}
