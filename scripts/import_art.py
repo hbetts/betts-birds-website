@@ -9,7 +9,7 @@ huashu sticker, trims it to its outline, shrinks it to web size and writes:
                                 (from the huashu sticker dataset, AviList 2026)
   public/icons/icon-*.png       site and notification icons: the crowned crane's head
   public/icons/apple-touch-icon.png, maskable-512.png
-                                home-screen icons: the scarlet-chested sunbird's head on soft navy
+                                home-screen icons: the double-toothed barbet's head on cream
   src/app/favicon.ico           tab icon: the crane again
 
 Safe to re-run: unchanged sources are skipped. Run it again whenever more
@@ -146,33 +146,33 @@ def crane_disc(size: int) -> Image.Image:
     return out
 
 
-SUNBIRD = STICKERS / "chalcomitra-senegalensis.png"   # Scarlet-chested Sunbird, for the home screen
-SOFT_NAVY = (70, 101, 156, 255)
+BARBET = STICKERS / "lybius-bidentatus.png"   # Double-toothed Barbet, for the home screen
+CREAM = (243, 229, 196, 255)
 
 
-def sunbird_tile(size: int, scale: float, left: float, top: float) -> Image.Image:
-    """The sunbird's head and chest on a full soft-navy square (phones round the corners themselves).
+def barbet_tile(size: int, scale: float, left: float, top: float) -> Image.Image:
+    """The barbet's head and chest on a full cream square (phones round the corners themselves).
 
     scale is the whole bird's width, left/top its corner, all as fractions of the tile."""
-    with Image.open(SUNBIRD) as im:
+    with Image.open(BARBET) as im:
         im = im.convert("RGBA")
         im = im.crop(im.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox())
         w = round(size * scale)
         bird = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
     x, y = round(size * left), round(size * top)
-    tile = Image.new("RGBA", (size, size), SOFT_NAVY)
+    tile = Image.new("RGBA", (size, size), CREAM)
     tile.alpha_composite(bird.crop((0, 0, min(bird.width, size - x), min(bird.height, size - y))), (x, y))
     return tile.convert("RGB")
 
 
 def home_icons():
     """Home-screen icons. Android may trim the maskable one to a circle, so its bird sits further in."""
-    if not SUNBIRD.exists():
-        print("sunbird sticker not found; home-screen icons left as they are")
+    if not BARBET.exists():
+        print("barbet sticker not found; home-screen icons left as they are")
         return
     ICONS.mkdir(parents=True, exist_ok=True)
-    sunbird_tile(180, 1.42, 0.09, 0.15).save(ICONS / "apple-touch-icon.png", "PNG")
-    sunbird_tile(512, 1.24, 0.16, 0.20).save(ICONS / "maskable-512.png", "PNG")
+    barbet_tile(180, 1.5, 0.09, 0.14).save(ICONS / "apple-touch-icon.png", "PNG")
+    barbet_tile(512, 1.3, 0.16, 0.20).save(ICONS / "maskable-512.png", "PNG")
 
 
 def icons():

@@ -36,7 +36,7 @@ export const metadata: Metadata = {
   applicationName: "Betts’ Birds",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Betts’ Birds", statusBarStyle: "default" },
-  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png?v=2" },
+  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png?v=3" },
   // A family site: shared by link, kept out of search results.
   robots: { index: false, follow: false },
   openGraph: { type: "website", siteName: "Betts’ Birds", locale: "en_GB", title: "Betts’ Birds", description, url: "/" },
