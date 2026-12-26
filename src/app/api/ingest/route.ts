@@ -1,5 +1,6 @@
 import { hasToken, unauthorized } from "@/lib/auth";
-import { blockedIn, loadIndex, loadNotHeard, loadRules, storeDays, wipeAll } from "@/lib/detections";
+import { forFrame, loadCorrections, loadIndex, loadRules, storeDays, wipeAll } from "@/lib/detections";
+import { realBird } from "@/lib/corrections";
 import { notifyEvents } from "@/lib/push";
 import type { IngestPayload } from "@/lib/model";
 
@@ -25,8 +26,13 @@ export async function POST(req: Request) {
   if (payload.events?.length) {
     const origin = new URL(req.url).origin;
     // only birds the site shows that day: sure enough, and not marked "not heard"
-    const daily = (index ?? (await loadIndex(true))).daily;
-    const events = payload.events.filter((e) => daily[e.time.slice(0, 10)]?.[e.sci]);
+    const { daily, species } = index ?? (await loadIndex(true));
+    const corrections = await loadCorrections(true);
+    const events = payload.events
+      .map((e) => ({ ...e, sci: realBird(corrections, e.sci, e.time.slice(0, 10)) }))
+      .filter((e) => daily[e.time.slice(0, 10)]?.[e.sci])
+      // new to Bird Frame under the wrong name, but the real bird has been heard before
+      .filter((e) => e.type !== "new_species" || !(species[e.sci]?.first < e.time));
     notified = await notifyEvents(events.slice(0, 50), process.env.PUBLIC_ORIGIN || origin);
   }
   return Response.json({
@@ -35,7 +41,7 @@ export async function POST(req: Request) {
     species: index ? Object.keys(index.species).length : undefined,
     notified,
     rules: await loadRules(), // Bird Frame follows these for what it sends and announces
-    blocked: blockedIn(await loadNotHeard(true)), // and keeps these off the frame as well
+    ...(await forFrame()), // and these for what it keeps off the frame, or shows there under another name
   });
 }
 

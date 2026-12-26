@@ -51,7 +51,8 @@ station's database. The first real post replaces any demo data.
 BirdNET gives every match a certainty. The rules in `src/lib/rules.ts` decide
 which birds are shown, and the Settings page changes them (kept in
 `rules.json`). Birds marked "not heard" on some days, or blocked for good, are in
-`not-heard.json`. Day files keep every match. The birds held to the stricter
+`not-heard.json`. Birds BirdNET names wrongly here, and what they really are, are in
+`corrections.json`. Day files keep every match, under the name BirdNET gave it. The birds held to the stricter
 rule are in `src/data/rare.json`, made by `scripts/rare_birds.py`.
 
 ## Artwork
@@ -72,7 +73,8 @@ more birds have been painted and cut out, then commit.
 | `POST /api/rules` | `{ sure, repeats, floor, rareSure }`: how sure a match must be to appear. Applies to every day, past ones too. No password; nothing is deleted |
 | `POST /api/not-heard` | `{ sci, dates, heard }`: hide a false match on those days, or put it back (`heard: true`). No password; nothing is deleted |
 | `POST /api/block` | `{ sci, blocked }`: never show a bird on any day, on the site or the frame, or let it back (`blocked: false`). No password; nothing is deleted |
-| `POST /api/ingest` | Station posts `{ days: [{date, detections, maybe}], events }`; `maybe` holds the matches it thinks too unsure to show. The answer includes the rules and the blocked birds, which Bird Frame follows |
+| `POST /api/correct` | `{ sci, to, dates }` or `{ sci, to, always: true }`: what the site calls `sci` was really `to`, on those days or on every day past and to come. `{ sci, undo: true }` believes BirdNET's `sci` again. No password; nothing is deleted |
+| `POST /api/ingest` | Station posts `{ days: [{date, detections, maybe}], events }`; `maybe` holds the matches it thinks too unsure to show. The answer includes the rules, the birds to keep off the frame (`blocked`, with today's wrong names) and `corrected` (BirdNET's name -> the real bird). Bird Frame follows the first two; it needs an update to draw the real bird on the frame |
 | `POST /api/ingest/clip` | Station uploads a recording (multipart) |
 | `GET/POST/DELETE /api/push` | Web Push subscription management |
 

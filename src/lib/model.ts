@@ -8,6 +8,7 @@ export type Detection = {
   conf: number; // 0..1
   file?: string; // BirdNET-Pi clip file name, if one was extracted
   clip?: string; // URL of an uploaded clip
+  was?: string; // BirdNET's own name for it (sci), where someone corrected it; never stored
 };
 
 /** `all`: the station sent every match, not only the birds that passed its rule (Bird Frame since 23 Dec 2026). */
@@ -20,6 +21,17 @@ export type DayFile = { date: string; detections: Detection[]; updated: string; 
  * set, ISO) blocks the bird: not heard on any day, past or to come, nor on the frame.
  */
 export type NotHeardFile = Record<string, { com: string; days: Record<string, string>; always?: string }>;
+
+/**
+ * Birds BirdNET names wrongly here: its name (sci) -> the real bird (sci), on single days or
+ * `always`. Day files keep BirdNET's names; corrections are applied whenever a day is read,
+ * so they cover past days, survive the station re-sending a day, and can be undone.
+ */
+export type CorrectionsFile = Record<string, { days: Record<string, string>; always?: string }>;
+
+type Named = { sci: string; com: string; slug: string; art: { perched?: ArtDims; flight?: ArtDims } };
+/** What BirdNET called `from` is counted as `to`, always or on these days. */
+export type Correction = { from: Named; to: Named; always: boolean; dates: string[] };
 
 /** first/last are "YYYY-MM-DD HH:MM:SS" station-local. */
 export type SpeciesIndex = { com: string; first: string; last: string; total: number };
@@ -140,6 +152,7 @@ export type MatchesResponse = {
   all: boolean; // false: only birds that passed the rule at the time were sent
   rules: Rules;
   blocked: { sci: string; com: string; slug: string; art: SpeciesSummary["art"] }[]; // never shown, whatever the day
+  corrections: Correction[];
   birds: {
     sci: string;
     com: string;
@@ -147,6 +160,7 @@ export type MatchesResponse = {
     art: SpeciesSummary["art"];
     rare: boolean; // hardly ever recorded near Kampala
     notHeard: boolean; // marked as a false match that day
+    really?: { com: string; slug: string }; // the bird it is counted as that day, if someone corrected it
     blocked: boolean;
     calls: { t: string; conf: number }[]; // newest first
   }[];
@@ -172,6 +186,7 @@ export type SpeciesDetail = Traits & {
   heardOn: string[]; // every day it was heard, oldest first
   notHeardOn: string[]; // days marked as a false match, oldest first
   blocked: boolean; // never shown, on the site or the frame
+  corrections: Correction[]; // those from or to this bird
   daysTotal: number;
   rarity: "common" | "regular" | "occasional" | "rare";
   station?: { name?: string; lat?: number; lon?: number };
@@ -190,4 +205,5 @@ export type SpeciesMedia = {
   links: { label: string; url: string }[];
 };
 
-export type Clip = { url: string; at: string; conf: number };
+/** `was`: what BirdNET called it, if someone corrected it. */
+export type Clip = { url: string; at: string; conf: number; was?: string };

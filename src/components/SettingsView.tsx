@@ -8,6 +8,7 @@ import { sendRules } from "./birdsChanged";
 import { BirdArt } from "./BirdArt";
 import { Header } from "./Header";
 import { Block } from "./NotHeard";
+import { CorrectBird, Corrections, UndoCorrection } from "./CorrectBird";
 import { Segmented, Switch } from "./ui";
 import { usePolling } from "./usePolling";
 
@@ -105,6 +106,13 @@ export function SettingsView() {
               </p>
             </section>
             <div className="min-w-0 grid gap-8">
+              {data.corrections.length > 0 && (
+                <section aria-labelledby="corrected-title" className="card p-5 sm:p-6">
+                  <h2 id="corrected-title" className="title text-xl">Corrected birds</h2>
+                  <p className="text-[13px]" style={{ color: "var(--muted)" }}>What BirdNET says, and what it really is.</p>
+                  <div className="mt-2"><Corrections list={data.corrections} /></div>
+                </section>
+              )}
               {data.blocked.length > 0 && <Blocked birds={data.blocked} />}
               <Matches data={data} rules={rules} trying={changed} day={day} onDay={setDay} />
             </div>
@@ -180,7 +188,7 @@ function Matches({ data, rules, trying, day, onDay }: { data: MatchesResponse; r
       <p className="mt-2 text-sm" style={{ color: "var(--muted)" }} aria-live="polite">
         {birds.length === 0
           ? "No matches on this day."
-          : `${plural(shown.length, "bird")} ${trying ? "would be shown" : "shown"}, ${hidden.length} ${trying ? "would be hidden" : "hidden"}${trying ? ". Not saved yet." : "."}${view === "bird" ? " Open a bird to block it." : ""}`}
+          : `${plural(shown.length, "bird")} ${trying ? "would be shown" : "shown"}, ${hidden.length} ${trying ? "would be hidden" : "hidden"}${trying ? ". Not saved yet." : "."}${view === "bird" ? " Open a bird to correct or block it." : ""}`}
       </p>
       {!data.all && birds.length > 0 && (
         <p className="mt-2 text-sm" style={{ color: "var(--muted)" }}>
@@ -190,8 +198,8 @@ function Matches({ data, rules, trying, day, onDay }: { data: MatchesResponse; r
       <div className="mt-4" style={{ opacity: waiting ? 0.5 : 1 }} aria-busy={waiting}>
         {view === "bird" ? (
           <>
-            <Group title={trying ? "Would be on the website" : "On the website"} birds={shown} />
-            <Group title={trying ? "Would be hidden" : "Hidden"} birds={hidden} />
+            <Group title={trying ? "Would be on the website" : "On the website"} birds={shown} date={data.date} />
+            <Group title={trying ? "Would be hidden" : "Hidden"} birds={hidden} date={data.date} />
           </>
         ) : (
           <ByTime key={data.date} birds={birds} />
@@ -201,7 +209,8 @@ function Matches({ data, rules, trying, day, onDay }: { data: MatchesResponse; r
   );
 }
 
-function Group({ title, birds }: { title: string; birds: Match[] }) {
+function Group({ title, birds, date }: { title: string; birds: Match[]; date: string }) {
+  const [correcting, setCorrecting] = useState<string | null>(null);
   if (!birds.length) return null;
   return (
     <div className="mb-8">
@@ -215,6 +224,7 @@ function Group({ title, birds }: { title: string; birds: Match[] }) {
                 <span className="flex-1 min-w-0">
                   <span className="block font-medium leading-tight">{b.com}</span>
                   <span className="block text-[13px] leading-snug" style={{ color: "var(--muted)" }}>
+                    {b.really && <span className="block" style={{ color: "var(--ink)" }}>Counted as {b.really.com}</span>}
                     {b.why || `${plural(b.calls.length, "match", "matches")}${b.rare ? " · rare here" : ""}`}
                   </span>
                 </span>
@@ -233,10 +243,21 @@ function Group({ title, birds }: { title: string; birds: Match[] }) {
                     </li>
                   ))}
                 </ul>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  <Link href={`/bird/${b.slug}`} className="tap inline-flex items-center text-sm underline underline-offset-2">About this bird</Link>
-                  <Block sci={b.sci} com={b.com} blocked={b.blocked} />
-                </div>
+                {correcting === b.sci ? (
+                  <div className="mt-3 text-sm" style={{ color: "var(--ink-2)" }}><CorrectBird sci={b.sci} com={b.com} date={date} onClose={() => setCorrecting(null)} /></div>
+                ) : (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <Link href={`/bird/${b.really?.slug ?? b.slug}`} className="tap inline-flex items-center text-sm underline underline-offset-2">About {b.really ? "the real" : "this"} bird</Link>
+                    {b.really ? (
+                      <UndoCorrection sci={b.sci} com={b.com} />
+                    ) : (
+                      <span className="flex flex-wrap gap-2">
+                        <button type="button" className="chip" style={{ background: "var(--paper-3)" }} onClick={() => setCorrecting(b.sci)}>Wrong bird?</button>
+                        <Block sci={b.sci} com={b.com} blocked={b.blocked} />
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             </details>
           </li>
@@ -258,6 +279,7 @@ function ByTime({ birds }: { birds: Match[] }) {
             <span className="w-8 h-8 relative shrink-0" style={{ opacity: b.shown ? 1 : 0.6 }}><BirdArt species={b} /></span>
             <span className="flex-1 min-w-0">
               <Link href={`/bird/${b.slug}`} className="hover:underline underline-offset-2">{b.com}</Link>
+              {b.really && <span className="text-[13px]" style={{ color: "var(--muted)" }}> · counted as {b.really.com}</span>}
               {!b.shown && <span className="text-[13px]" style={{ color: "var(--muted)" }}> · hidden</span>}
             </span>
             <span className="tabular-nums font-medium">{pct(conf)}</span>

@@ -2,8 +2,9 @@
 import { useState } from "react";
 import { fmtDay, plural } from "@/lib/format";
 import { sendBlocked, sendNotHeard } from "./birdsChanged";
+import { CorrectBird } from "./CorrectBird";
 
-function useSend() {
+export function useSend() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const send = async (change: () => Promise<void>) => {
@@ -22,11 +23,12 @@ function useSend() {
   return { busy, failed, send };
 }
 
-const Failed = () => <span role="alert" className="text-xs" style={{ color: "var(--seal)" }}>That didn&apos;t work. Try again.</span>;
+export const Failed = () => <span role="alert" className="text-xs" style={{ color: "var(--seal)" }}>That didn&apos;t work. Try again.</span>;
 
 /** On a bird's page: report it as a false match, for its latest day or every day so far, or block it for good. */
 export function NotHeard({ sci, com, heardOn, notHeardOn, blocked }: { sci: string; com: string; heardOn: string[]; notHeardOn: string[]; blocked: boolean }) {
   const [asking, setAsking] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
   const { busy, failed, send } = useSend();
   const latest = heardOn.at(-1);
   const hide = async (change: () => Promise<void>) => {
@@ -49,11 +51,17 @@ export function NotHeard({ sci, com, heardOn, notHeardOn, blocked }: { sci: stri
           <button type="button" className="chip" style={{ background: "var(--paper-3)" }} disabled={busy} onClick={() => send(() => sendNotHeard(sci, notHeardOn, true))}>Put back</button>
         </div>
       )}
-      {latest && !asking && (
-        <button type="button" className="tap underline underline-offset-2 text-left" onClick={() => setAsking(true)}>
-          Wrong bird? Mark as not heard
-        </button>
+      {latest && !asking && !correcting && (
+        <div className="flex flex-wrap gap-x-5">
+          <button type="button" className="tap underline underline-offset-2 text-left" onClick={() => setCorrecting(true)}>
+            Wrong bird? Say what it was
+          </button>
+          <button type="button" className="tap underline underline-offset-2 text-left" onClick={() => setAsking(true)}>
+            No bird at all? Mark as not heard
+          </button>
+        </div>
       )}
+      {latest && correcting && <CorrectBird sci={sci} com={com} date={latest} onClose={() => setCorrecting(false)} />}
       {latest && asking && (
         <div role="group" aria-label="Mark as not heard">
           <p>Hide this bird as a false match? You can put it back later. Only “Never show it” also takes it off the frame.</p>

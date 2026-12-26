@@ -1,7 +1,7 @@
 import { FRESH_MS } from "@/lib/config";
 import type { Rules } from "@/lib/rules";
 
-/** Sent on window after a bird is marked or put back, or the rules change, so whatever is on screen reloads. */
+/** Sent on window after a bird is marked, corrected or put back, or the rules change, so whatever is on screen reloads. */
 export const BIRDS_CHANGED = "birds-changed";
 
 let change: { server: number; here: number } | null = null;
@@ -21,4 +21,7 @@ async function send(url: string, body: unknown) {
 
 export const sendNotHeard = (sci: string, dates: string[], heard: boolean) => send("/api/not-heard", { sci, dates, heard });
 export const sendBlocked = (sci: string, blocked: boolean) => send("/api/block", { sci, blocked });
+/** What the site calls sci was really `to`, on these days or (dates left out) always. */
+export const sendCorrection = (sci: string, to: string, dates?: string[]) => send("/api/correct", { sci, to, ...(dates ? { dates } : { always: true }) });
+export const undoCorrection = (sci: string) => send("/api/correct", { sci, undo: true });
 export const sendRules = (rules: Rules) => send("/api/rules", rules);

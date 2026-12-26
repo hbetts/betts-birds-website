@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import type { SpeciesDetail, SpeciesMedia, SpeciesSummary } from "@/lib/model";
+import type { Clip, SpeciesDetail, SpeciesMedia, SpeciesSummary } from "@/lib/model";
 import { fmtDateTime, fmtDay, hourLabel, plural, relTime } from "@/lib/format";
 import { BirdArt } from "./BirdArt";
 import { StatusBadge } from "./ui";
@@ -14,6 +14,7 @@ import { Bars } from "./Bars";
 import { RangeMap } from "./RangeMap";
 import { useMediaQuery } from "./usePolling";
 import { NotHeard } from "./NotHeard";
+import { Corrections } from "./CorrectBird";
 import { BIRDS_CHANGED, withChange } from "./birdsChanged";
 
 type Seed = Pick<SpeciesSummary, "sci" | "com" | "slug" | "art"> & Partial<SpeciesSummary>;
@@ -151,6 +152,9 @@ export function BirdDetail({ slug, seed, shared = true, wide = false }: { slug: 
           <Stat label="Days heard" value={`${detail.daysHeard}/${detail.daysTotal}`} />
         </div>
       )}
+      {detail && detail.corrections.length > 0 && (
+        <div className="mt-4 pt-1 border-t hairline"><Corrections list={detail.corrections} /></div>
+      )}
       {detail && <NotHeard sci={detail.sci} com={detail.com} heardOn={detail.heardOn} notHeardOn={detail.notHeardOn} blocked={detail.blocked} />}
     </div>
   );
@@ -194,7 +198,7 @@ export function BirdDetail({ slug, seed, shared = true, wide = false }: { slug: 
 
   const bestRec = detail?.bestClip ?? null;
   const todayRec = detail?.todayClip ?? null;
-  const recSure = (c: { conf: number }) => `${Math.round(c.conf * 100)}% sure`;
+  const recSure = (c: Clip) => (c.was ? `corrected from ${c.was}` : `${Math.round(c.conf * 100)}% sure`);
   const recSlot = (label: string) => (
     <p className="text-xs uppercase tracking-wide mb-1" style={{ color: "var(--ink-soft)" }}>{label}</p>
   );
