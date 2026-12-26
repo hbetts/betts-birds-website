@@ -7,8 +7,10 @@ huashu sticker, trims it to its outline, shrinks it to web size and writes:
   src/data/species.json         every species, its rank, which art exists,
                                 and its order, family, body mass and IUCN status
                                 (from the huashu sticker dataset, AviList 2026)
-  public/icons/*.png            app icons: the crowned crane's head
-  src/app/favicon.ico           tab icon: the same
+  public/icons/icon-*.png       site and notification icons: the crowned crane's head
+  public/icons/apple-touch-icon.png, maskable-512.png
+                                home-screen icons: the scarlet-chested sunbird's head on soft navy
+  src/app/favicon.ico           tab icon: the crane again
 
 Safe to re-run: unchanged sources are skipped. Run it again whenever more
 stickers arrive (flying versions appear as Stickers/<slug>-2.png over time).
@@ -144,20 +146,44 @@ def crane_disc(size: int) -> Image.Image:
     return out
 
 
+SUNBIRD = STICKERS / "chalcomitra-senegalensis.png"   # Scarlet-chested Sunbird, for the home screen
+SOFT_NAVY = (70, 101, 156, 255)
+
+
+def sunbird_tile(size: int, scale: float, left: float, top: float) -> Image.Image:
+    """The sunbird's head and chest on a full soft-navy square (phones round the corners themselves).
+
+    scale is the whole bird's width, left/top its corner, all as fractions of the tile."""
+    with Image.open(SUNBIRD) as im:
+        im = im.convert("RGBA")
+        im = im.crop(im.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox())
+        w = round(size * scale)
+        bird = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
+    x, y = round(size * left), round(size * top)
+    tile = Image.new("RGBA", (size, size), SOFT_NAVY)
+    tile.alpha_composite(bird.crop((0, 0, min(bird.width, size - x), min(bird.height, size - y))), (x, y))
+    return tile.convert("RGB")
+
+
+def home_icons():
+    """Home-screen icons. Android may trim the maskable one to a circle, so its bird sits further in."""
+    if not SUNBIRD.exists():
+        print("sunbird sticker not found; home-screen icons left as they are")
+        return
+    ICONS.mkdir(parents=True, exist_ok=True)
+    sunbird_tile(180, 1.42, 0.09, 0.15).save(ICONS / "apple-touch-icon.png", "PNG")
+    sunbird_tile(512, 1.24, 0.16, 0.20).save(ICONS / "maskable-512.png", "PNG")
+
+
 def icons():
-    """Tab icon and app icons: the crowned crane's head on a white circle."""
+    """Tab, site and notification icons: the crowned crane's head on a white circle."""
+    home_icons()
     if not CRANE.exists():
         print("crane sticker not found; icons left as they are")
         return
     ICONS.mkdir(parents=True, exist_ok=True)
     for size, name in ((512, "icon-512.png"), (192, "icon-192.png")):
         crane_disc(size).save(ICONS / name, "PNG")
-    # home-screen icons are square tiles: the disc sits on the site's paper colour
-    for size, name, inset in ((180, "apple-touch-icon.png", 0.06), (512, "maskable-512.png", 0.1)):
-        tile = Image.new("RGBA", (size, size), (246, 244, 239, 255))
-        d = round(size * (1 - 2 * inset))
-        tile.alpha_composite(crane_disc(d), ((size - d) // 2, (size - d) // 2))
-        tile.save(ICONS / name, "PNG")
     # the browser tab icon
     crane_disc(256).save(HERE / "src" / "app" / "favicon.ico", sizes=[(16, 16), (32, 32), (48, 48), (64, 64)])
 
