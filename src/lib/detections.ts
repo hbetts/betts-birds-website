@@ -400,7 +400,9 @@ export async function rhythmFor(now = new Date()): Promise<Rhythm> {
     const target = f.date === today ? todayB : weekB;
     for (const d of f.detections) target[bucketOf(d.t)] += 1;
   }
-  return { today: todayB, week: weekB.map((n) => n / 7), nowMinute: stationMinute(now), buckets: BUCKETS };
+  // averaged over the days there are, so a new station's first week isn't diluted by days before it
+  const past = Math.max(1, files.filter((f) => f.date !== today).length);
+  return { today: todayB, week: weekB.map((n) => n / past), nowMinute: stationMinute(now), buckets: BUCKETS };
 }
 
 export async function detectionsFor(range: Range): Promise<DetectionsResponse> {

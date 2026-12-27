@@ -1,11 +1,24 @@
 "use client";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { gridlines } from "@/lib/gridlines";
 import type { Rhythm as RhythmData } from "@/lib/model";
 
-/** Light smoothing across neighbouring buckets so the curve reads as a rhythm, not a histogram. */
-function smooth(v: number[], k = [0.06, 0.24, 0.4, 0.24, 0.06]): number[] {
+/**
+ * Light smoothing across neighbouring buckets so the curve reads as a rhythm, not a histogram.
+ * `done` is how many buckets have passed (7.5 = halfway through the eighth): time still to
+ * come is left out, not counted as silence, so the line doesn't sag towards now.
+ */
+function smooth(v: number[], done = v.length, k = [0.06, 0.24, 0.4, 0.24, 0.06]): number[] {
   const half = (k.length - 1) / 2;
-  return v.map((_, i) => k.reduce((s, w, j) => s + w * (v[i + j - half] ?? 0), 0));
+  return v.map((_, i) => {
+    let sum = 0, weight = 0;
+    k.forEach((w, j) => {
+      const at = i + j - half;
+      sum += w * (v[at] ?? 0);
+      weight += w * (at < 0 ? 1 : Math.min(1, Math.max(0, done - at)));
+    });
+    return weight > 0 ? sum / weight : 0;
+  });
 }
 
 /** Monotone cubic path through points, so the line never dips below the data. */
@@ -56,33 +69,36 @@ export function Rhythm({ data, height = 190 }: { data: RhythmData; height?: numb
 
   const B = data.buckets;
   const perHour = 60 / (1440 / B); // buckets per hour, to express values as calls per hour
-  const today = smooth(data.today).map((v) => v * perHour);
+  const today = smooth(data.today, data.nowMinute / (1440 / B)).map((v) => v * perHour);
   const week = smooth(data.week).map((v) => v * perHour);
-  const rawToday = data.today.map((v) => v * perHour);
-  const rawWeek = data.week.map((v) => v * perHour);
+  const nowBucket = Math.min(B - 1, Math.floor(data.nowMinute / (1440 / B)));
+  const soFar = today.slice(0, nowBucket + 1);
 
-  const padL = 30, padR = 12, padT = 14, padB = 26;
-  const plotW = Math.max(1, W - padL - padR), plotH = height - padT - padB;
-  const max = Math.max(1, ...today, ...week) * 1.1;
+  const padR = 12, padT = 14, padB = 26;
+  const plotH = height - padT - padB;
+  const max = Math.max(1, ...soFar, ...week) * 1.1;
+  const grid = gridlines([soFar, week], plotH / max);
+  const label = (v: number) => v.toLocaleString("en-GB");
+  const padL = Math.max(30, 10 + 7.5 * Math.max(...grid.map((v) => label(v).length))); // room for the widest label
+  const plotW = Math.max(1, W - padL - padR);
   const xOf = (i: number) => padL + ((i + 0.5) / B) * plotW;
   const yOf = (v: number) => padT + plotH - (v / max) * plotH;
   const nowX = padL + (data.nowMinute / 1440) * plotW;
-  const nowBucket = Math.min(B - 1, Math.floor(data.nowMinute / (1440 / B)));
 
   const weekPts = week.map((v, i) => ({ x: xOf(i), y: yOf(v) }));
-  const todayPts = today.slice(0, nowBucket + 1).map((v, i) => ({ x: xOf(i), y: yOf(v) }));
+  const todayPts = soFar.map((v, i) => ({ x: xOf(i), y: yOf(v) }));
   // carry the line on to the current minute, unless that is where the last point already sits (a zero-width step is 0/0)
   if (todayPts.length && nowX > todayPts[todayPts.length - 1].x + 0.5) todayPts.push({ x: nowX, y: yOf(today[nowBucket]) });
   const nowY = yOf(today[nowBucket]);
 
-  // a handful of round gridlines
-  const step = max > 40 ? 20 : max > 16 ? 10 : max > 8 ? 5 : max > 4 ? 3 : 1;
-  const grid: number[] = [];
-  for (let v = step; v < max; v += step) grid.push(v);
-
-  const empty = rawToday.every((v) => v === 0) && rawWeek.every((v) => v === 0);
+  const empty = data.today.every((v) => v === 0) && data.week.every((v) => v === 0);
   const hx = hover === null ? null : xOf(hover);
   const badgeLeft = nowX > W - 96; // near the end of the day the "now" badge sits left of the marker
+  // level with the marker, or just above whatever line it would otherwise cover
+  const under = [...todayPts, ...weekPts]
+    .filter((p) => (badgeLeft ? p.x > nowX - 100 && p.x < nowX - 8 : p.x > nowX + 8 && p.x < nowX + 100))
+    .map((p) => p.y);
+  const badgeY = under.some((y) => Math.abs(y - nowY) < 16) ? Math.min(nowY, ...under) - 16 : nowY;
 
   const pick = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -113,7 +129,7 @@ export function Rhythm({ data, height = 190 }: { data: RhythmData; height?: numb
             {grid.map((v) => (
               <g key={v}>
                 <line x1={padL} x2={W - padR} y1={yOf(v)} y2={yOf(v)} stroke="var(--hairline)" strokeWidth={1} />
-                <text x={padL - 6} y={yOf(v) + 4} fontSize={12} textAnchor="end" fill="var(--ink-soft)" className="tabular-nums">{v}</text>
+                <text x={padL - 6} y={yOf(v) + 4} fontSize={12} textAnchor="end" fill="var(--ink-soft)" className="tabular-nums">{label(v)}</text>
               </g>
             ))}
             <line x1={padL} x2={W - padR} y1={yOf(0)} y2={yOf(0)} stroke="var(--hairline)" strokeWidth={1} />
@@ -134,7 +150,7 @@ export function Rhythm({ data, height = 190 }: { data: RhythmData; height?: numb
               </>
             )}
             <circle cx={nowX} cy={nowY} r={5} fill="var(--paper)" stroke="var(--ink)" strokeWidth={2} />
-            <text x={nowX} y={height - 6} fontSize={12} fontWeight={600} textAnchor="middle" fill="var(--ink)" className="tabular-nums">{hhmm(data.nowMinute)}</text>
+            <text x={Math.min(nowX, W - 18)} y={height - 6} fontSize={12} fontWeight={600} textAnchor="middle" fill="var(--ink)" className="tabular-nums">{hhmm(data.nowMinute)}</text>
             {/* every 6 hours where there's room, every 12 on the narrowest phones */}
             {[0, 6, 12, 18].filter((h) => plotW / 4 >= 56 || h % 12 === 0).map((h) => {
               const x = padL + (h / 24) * plotW;
@@ -152,13 +168,13 @@ export function Rhythm({ data, height = 190 }: { data: RhythmData; height?: numb
             className="absolute text-xs px-2 py-0.5 rounded-full tabular-nums pointer-events-none whitespace-nowrap"
             style={{
               left: nowX,
-              top: Math.max(12, Math.min(height - 40, nowY)),
+              top: Math.max(12, Math.min(height - 40, badgeY)),
               transform: badgeLeft ? "translate(calc(-100% - 12px), -50%)" : "translate(12px, -50%)",
               background: "var(--ink)",
               color: "var(--paper)",
             }}
           >
-            {Math.round(today[nowBucket])}/hr now
+            {label(Math.round(today[nowBucket]))}/hr now
           </div>
         )}
         {empty && (
@@ -182,7 +198,7 @@ export function Rhythm({ data, height = 190 }: { data: RhythmData; height?: numb
           </>
         ) : (
           <span style={{ color: "var(--ink)" }}>
-            {hhmm(hover * (1440 / B))} · today {hover <= nowBucket ? Math.round(rawToday[hover]) : "–"} · usually {rawWeek[hover].toFixed(1)}
+            {hhmm(hover * (1440 / B))} · today {hover <= nowBucket ? label(Math.round(today[hover])) : "–"} · usually {week[hover] < 10 ? week[hover].toFixed(1) : label(Math.round(week[hover]))}
             <span style={{ color: "var(--muted)" }}> calls/hr</span>
           </span>
         )}
